@@ -11,7 +11,10 @@
 #include <wx/stream.h>
 #include <wx/timer.h>
 #include <wx/webview.h>
+#include <wx/app.h>
 #include <functional>
+#include "GUI_App.hpp"
+#include "slic3r/Utils/NetworkAgent.hpp"
 
 // Local Gateway owns its account. Do not install Orca's script-message bridge here.
 class SnapPane final : public wxPanel {
@@ -39,6 +42,17 @@ class SnapPane final : public wxPanel {
             // once login lands in the embedded web client.
             ++ticks;
             if (session_changed && ((IsShownOnScreen() ? ticks % 4 : ticks % 40) == 0)) session_changed(true);
+            // After login lands in the embedded page, jump to the device/control page
+            // automatically; the user should not have to reopen the cloud dialog.
+            if (!wantDevices && ticks % 8 == 0) {
+                unsigned code = 0; std::string body;
+                auto* agent = Slic3r::GUI::wxGetApp().getAgent();
+                if (agent && agent->get_user_print_info(&code, &body, "snapmaker") == 0 &&
+                    body.find("dev_id") != std::string::npos) {
+                    wantDevices = true;
+                    view->LoadURL(devices);
+                }
+            }
             return;
         }
         if (!child || ++ticks > 900) { fail(); return; }

@@ -2,6 +2,7 @@
 #include "I18N.hpp"
 #include <nlohmann/json.hpp>
 #include <fstream>
+#include <cstdio>
 #include <functional>
 #include <map>
 #include <wx/stdpaths.h>
@@ -410,6 +411,7 @@ SelectMachinePopup::SelectMachinePopup(wxWindow *parent)
     Bind(EVT_UPDATE_USER_MACHINE_LIST, &SelectMachinePopup::update_machine_list, this);
     Bind(wxEVT_TIMER, &SelectMachinePopup::on_timer, this);
     Bind(EVT_DISSMISS_MACHINE_LIST, &SelectMachinePopup::on_dissmiss_win, this);
+    update_cloud_devices();
 }
 
 SelectMachinePopup::~SelectMachinePopup() { delete m_refresh_timer;}
@@ -785,10 +787,11 @@ void SelectMachinePopup::update_cloud_devices()
 
     auto* agent = wxGetApp().getAgent();
     if (agent) {
-        for (const std::string provider : {std::string("flashforge"), std::string("snapmaker_cloud")}) {
+        for (const std::string provider : {std::string("flashforge"), std::string("snapmaker")}) {
             unsigned    code = 0;
             std::string body;
-            if (agent->get_user_print_info(&code, &body, provider) != 0 || body.empty())
+            const int rc = agent->get_user_print_info(&code, &body, provider);
+            if (rc != 0 || body.empty())
                 continue;
             auto j = nlohmann::json::parse(body, nullptr, false);
             if (j.is_discarded() || !j.is_object()) continue;

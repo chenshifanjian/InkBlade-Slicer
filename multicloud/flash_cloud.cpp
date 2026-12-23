@@ -265,17 +265,10 @@ int embedded_flashforge_main(int argc, char **argv) {
             std::string at=saved.is_object()?saved.value("access_token",std::string()):std::string();
             long long saved_exp=saved.is_object()?saved.value("expires_at",0LL):0LL;
             bool ok=false;
-            if(!rt.empty() && rt.size()<=4096){
-                fnet_token_data_t* tok=nullptr; char* msg=nullptr;
-                int rc=sdk.refreshToken(rt.c_str(),"zh",&tok,&msg,12000);
-                if(msg)sdk.freeString(msg);
-                if(rc==0 && tok && tok->accessToken){set_session(tok);profile(); public_profile();save_session();ok=true;}
-                else if(tok)sdk.freeToken(tok);
-            }
-            // The refresh token rotates; if a stale refresh token was presented the vendor
-            // rejects it even while the saved access token is still valid. Keep the account
-            // signed in instead of logging the user out on every restart.
-            if(!ok && !at.empty() && at.size()<=8192 && saved_exp>(long long)std::time(nullptr)+300){
+            // Prefer the saved access token while it is still valid. Refreshing on every
+            // startup rotates the token and can make the vendor device-list API reject it
+            // (code 2001), even though the account is still signed in.
+            if(!at.empty() && at.size()<=8192 && saved_exp>(long long)std::time(nullptr)+300){
                 auto* tok=(fnet_token_data_t*)std::calloc(1,sizeof(fnet_token_data_t));
                 if(tok){
                     tok->accessToken=::strdup(at.c_str());
@@ -290,6 +283,13 @@ int embedded_flashforge_main(int argc, char **argv) {
                     if(u_uid.empty()) u_uid=saved.value("uid",std::string());
                     save_session(); ok=true;
                 }
+            }
+            if(!ok && !rt.empty() && rt.size()<=4096){
+                fnet_token_data_t* tok=nullptr; char* msg=nullptr;
+                int rc=sdk.refreshToken(rt.c_str(),"zh",&tok,&msg,12000);
+                if(msg)sdk.freeString(msg);
+                if(rc==0 && tok && tok->accessToken){set_session(tok);profile(); public_profile();save_session();ok=true;}
+                else if(tok)sdk.freeToken(tok);
             }
             if(!ok) ::unlink(session_file.c_str());
         }

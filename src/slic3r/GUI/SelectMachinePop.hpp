@@ -191,7 +191,6 @@ private:
     wxBoxSizer *                      m_sizer_my_devices{nullptr};
     wxBoxSizer *                      m_sizer_cloud_devices{nullptr};
     wxBoxSizer *                      m_sizer_other_devices{nullptr};
-    wxWindow*                         m_cloud_title{nullptr};
 #if defined(__WINDOWS__)
     wxBoxSizer *                      m_sizer_search_bar{nullptr};
 #endif

@@ -1,6 +1,10 @@
 #include "SelectMachinePop.hpp"
 #include "I18N.hpp"
 #include <nlohmann/json.hpp>
+#include <fstream>
+#include <map>
+#include <wx/stdpaths.h>
+#include <wx/textdlg.h>
 
 #include "libslic3r/Utils.hpp"
 #include "libslic3r/Thread.hpp"
@@ -374,7 +378,6 @@ SelectMachinePopup::SelectMachinePopup(wxWindow *parent)
 #endif
     auto own_title        = create_title_panel(_L("My Device"));
     m_sizer_my_devices    = new wxBoxSizer(wxVERTICAL);
-    m_cloud_title         = create_title_panel(_L("Cloud Device"));
     m_sizer_cloud_devices = new wxBoxSizer(wxVERTICAL);
     auto other_title      = create_title_panel(_L("Other Device"));
     m_sizer_other_devices = new wxBoxSizer(wxVERTICAL);
@@ -385,7 +388,6 @@ SelectMachinePopup::SelectMachinePopup(wxWindow *parent)
 
     m_sizxer_scrolledWindow->Add(own_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
     m_sizxer_scrolledWindow->Add(m_sizer_my_devices, 0, wxEXPAND, 0);
-    m_sizxer_scrolledWindow->Add(m_cloud_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
     m_sizxer_scrolledWindow->Add(m_sizer_cloud_devices, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_panel_ping_code, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_panel_direct_connection, 0, wxEXPAND, 0);
@@ -666,8 +668,27 @@ void SelectMachinePopup::update_cloud_devices()
     if (!m_sizer_cloud_devices) return;
     m_sizer_cloud_devices->Clear(true);
 
+    static std::map<std::string, std::string> aliases;
+    static bool aliases_loaded = false;
+    const wxString alias_path = wxStandardPaths::Get().GetUserConfigDir() + "/OrcaSlicer-MultiCloud/device_aliases.json";
+    if (!aliases_loaded) {
+        aliases_loaded = true;
+        std::ifstream in(alias_path.ToUTF8().data());
+        if (in) {
+            auto j = nlohmann::json::parse(in, nullptr, false);
+            if (j.is_object())
+                for (auto it = j.begin(); it != j.end(); ++it)
+                    if (it->is_string()) aliases[it.key()] = it->get<std::string>();
+        }
+    }
+    auto save_aliases = [&] {
+        nlohmann::json j = nlohmann::json::object();
+        for (const auto& kv : aliases) j[kv.first] = kv.second;
+        std::ofstream out(alias_path.ToUTF8().data(), std::ios::trunc);
+        if (out) out << j.dump();
+    };
+
     auto* agent = wxGetApp().getAgent();
-    int total = 0;
     if (agent) {
         for (const std::string provider : {std::string("flashforge"), std::string("snapmaker_cloud")}) {
             unsigned    code = 0;
@@ -680,30 +701,60 @@ void SelectMachinePopup::update_cloud_devices()
             if (it == j.end() || !it->is_array()) continue;
             for (const auto& d : *it) {
                 if (!d.is_object()) continue;
-                std::string name  = d.value("dev_name", d.value("name", std::string("Cloud Device")));
-                std::string model = d.value("dev_model_name", d.value("model", std::string()));
-                bool        online = d.value("dev_online", true);
-                wxString    label  = wxString::FromUTF8(name.c_str());
-                if (!model.empty()) label << " · " << wxString::FromUTF8(model.c_str());
-                if (!online) label << "  [" << _L("Offline") << "]";
-                if (provider == "flashforge")
-                    label << "\n闪铸云插件 · FlashNetwork SDK 3.4.0";
-                else
-                    label << "\n快造云插件 · Gateway 官方设备页";
-                auto* btn = new wxButton(m_scrolledWindow, wxID_ANY, label,
-                                         wxDefaultPosition, wxSize(-1, FromDIP(44)), wxBORDER_NONE);
-                btn->SetBackgroundColour(*wxWHITE);
-                btn->Bind(wxEVT_BUTTON, [provider](wxCommandEvent&) {
-                    wxGetApp().handle_web_request(provider == "flashforge" ? "multicloud_flash_devices"
-                                                                           : "multicloud_snap_devices");
+                const std::string id    = d.value("dev_id", d.value("dev_name", std::string()));
+                const std::string name  = d.value("dev_name", d.value("name", std::string("Cloud Device")));
+                const std::string model = d.value("dev_model_name", d.value("model", std::string()));
+                const bool        online = d.value("dev_online", true);
+                const std::string key   = provider + ":" + id;
+                const std::string alias = aliases.count(key) ? aliases[key] : std::string();
+
+                auto* row = new wxPanel(m_scrolledWindow, wxID_ANY);
+                row->SetBackgroundColour(*wxWHITE);
+                auto* rs = new wxBoxSizer(wxHORIZONTAL);
+                auto* vs = new wxBoxSizer(wxVERTICAL);
+                auto* name_text = new wxStaticText(row, wxID_ANY,
+                    wxString::FromUTF8((alias.empty() ? name : alias).c_str()));
+                name_text->SetFont(name_text->GetFont().Bold());
+                vs->Add(name_text, 0);
+                wxString meta = wxString::FromUTF8(model.empty() ? provider.c_str() : model.c_str());
+                if (!online) meta << "  [" << _L("Offline") << "]";
+                vs->Add(new wxStaticText(row, wxID_ANY, meta), 0, wxTOP, FromDIP(2));
+                vs->Add(new wxStaticText(row, wxID_ANY,
+                    provider == "flashforge" ? wxString::FromUTF8("闪铸云插件 · FlashNetwork SDK 3.4.0")
+                                             : wxString::FromUTF8("快造云插件 · Gateway 官方设备页")),
+                    0, wxTOP, FromDIP(2));
+                rs->Add(vs, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(12));
+
+                auto* rename = new wxButton(row, wxID_ANY, _L("Rename"),
+                                            wxDefaultPosition, wxSize(FromDIP(78), FromDIP(28)), wxBORDER_NONE);
+                rename->SetToolTip(_L("Change local display name only"));
+                rename->Bind(wxEVT_BUTTON, [row, name_text, key, name, save_aliases](wxCommandEvent&) {
+                    wxTextEntryDialog dlg(row, _L("Device name"), _L("Rename"), name_text->GetLabel());
+                    if (dlg.ShowModal() != wxID_OK) return;
+                    const wxString value = dlg.GetValue();
+                    if (value.empty()) return;
+                    name_text->SetLabel(value);
+                    aliases[key] = value.ToUTF8().data();
+                    save_aliases();
+                    row->Layout();
                 });
-                m_sizer_cloud_devices->Add(btn, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(10));
-                ++total;
+                rs->Add(rename, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
+
+                auto* logout = new wxButton(row, wxID_ANY, _L("Logout"),
+                                            wxDefaultPosition, wxSize(FromDIP(64), FromDIP(28)), wxBORDER_NONE);
+                logout->Bind(wxEVT_BUTTON, [provider](wxCommandEvent&) {
+                    wxGetApp().handle_web_request(provider == "flashforge" ? "multicloud_flash_logout"
+                                                                           : "multicloud_snap_logout");
+                });
+                rs->Add(logout, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(10));
+
+                row->SetSizer(rs);
+                m_sizer_cloud_devices->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
             }
         }
     }
-    if (m_cloud_title) m_cloud_title->Show(total > 0);
     m_sizer_cloud_devices->Layout();
+    if (m_scrolledWindow) m_scrolledWindow->Fit();
 }
 
 void SelectMachinePopup::update_user_devices()

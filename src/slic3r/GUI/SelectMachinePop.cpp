@@ -1,5 +1,6 @@
 #include "SelectMachinePop.hpp"
 #include "I18N.hpp"
+#include <nlohmann/json.hpp>
 
 #include "libslic3r/Utils.hpp"
 #include "libslic3r/Thread.hpp"
@@ -373,6 +374,8 @@ SelectMachinePopup::SelectMachinePopup(wxWindow *parent)
 #endif
     auto own_title        = create_title_panel(_L("My Device"));
     m_sizer_my_devices    = new wxBoxSizer(wxVERTICAL);
+    m_cloud_title         = create_title_panel(_L("Cloud Device"));
+    m_sizer_cloud_devices = new wxBoxSizer(wxVERTICAL);
     auto other_title      = create_title_panel(_L("Other Device"));
     m_sizer_other_devices = new wxBoxSizer(wxVERTICAL);
 
@@ -382,6 +385,8 @@ SelectMachinePopup::SelectMachinePopup(wxWindow *parent)
 
     m_sizxer_scrolledWindow->Add(own_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
     m_sizxer_scrolledWindow->Add(m_sizer_my_devices, 0, wxEXPAND, 0);
+    m_sizxer_scrolledWindow->Add(m_cloud_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
+    m_sizxer_scrolledWindow->Add(m_sizer_cloud_devices, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_panel_ping_code, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_panel_direct_connection, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(other_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
@@ -656,6 +661,51 @@ void SelectMachinePopup::update_other_devices()
     BOOST_LOG_TRIVIAL(trace) << "SelectMachinePopup update_other_devices end";
 }
 
+void SelectMachinePopup::update_cloud_devices()
+{
+    if (!m_sizer_cloud_devices) return;
+    m_sizer_cloud_devices->Clear(true);
+
+    auto* agent = wxGetApp().getAgent();
+    int total = 0;
+    if (agent) {
+        for (const std::string provider : {std::string("flashforge"), std::string("snapmaker_cloud")}) {
+            unsigned    code = 0;
+            std::string body;
+            if (agent->get_user_print_info(&code, &body, provider) != 0 || body.empty())
+                continue;
+            auto j = nlohmann::json::parse(body, nullptr, false);
+            if (j.is_discarded() || !j.is_object()) continue;
+            auto it = j.find("devices");
+            if (it == j.end() || !it->is_array()) continue;
+            for (const auto& d : *it) {
+                if (!d.is_object()) continue;
+                std::string name  = d.value("dev_name", d.value("name", std::string("Cloud Device")));
+                std::string model = d.value("dev_model_name", d.value("model", std::string()));
+                bool        online = d.value("dev_online", true);
+                wxString    label  = wxString::FromUTF8(name.c_str());
+                if (!model.empty()) label << " · " << wxString::FromUTF8(model.c_str());
+                if (!online) label << "  [" << _L("Offline") << "]";
+                if (provider == "flashforge")
+                    label << "\n闪铸云插件 · FlashNetwork SDK 3.4.0";
+                else
+                    label << "\n快造云插件 · Gateway 官方设备页";
+                auto* btn = new wxButton(m_scrolledWindow, wxID_ANY, label,
+                                         wxDefaultPosition, wxSize(-1, FromDIP(44)), wxBORDER_NONE);
+                btn->SetBackgroundColour(*wxWHITE);
+                btn->Bind(wxEVT_BUTTON, [provider](wxCommandEvent&) {
+                    wxGetApp().handle_web_request(provider == "flashforge" ? "multicloud_flash_devices"
+                                                                           : "multicloud_snap_devices");
+                });
+                m_sizer_cloud_devices->Add(btn, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(10));
+                ++total;
+            }
+        }
+    }
+    if (m_cloud_title) m_cloud_title->Show(total > 0);
+    m_sizer_cloud_devices->Layout();
+}
+
 void SelectMachinePopup::update_user_devices()
 {
     Slic3r::DeviceManager* dev = Slic3r::GUI::wxGetApp().getDeviceManager();
@@ -843,6 +893,7 @@ void SelectMachinePopup::on_dissmiss_win(wxCommandEvent &event)
 void SelectMachinePopup::update_machine_list(wxCommandEvent &event)
 {
     update_user_devices();
+    update_cloud_devices();
     update_other_devices();
     BOOST_LOG_TRIVIAL(trace) << "SelectMachinePopup update_machine_list end";
 }

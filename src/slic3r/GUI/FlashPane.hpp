@@ -20,6 +20,7 @@
 #include <wx/utils.h>
 #include <nlohmann/json.hpp>
 #include <chrono>
+#include <cstdio>
 #include <functional>
 #include <memory>
 
@@ -429,10 +430,9 @@ class FlashPane final : public wxPanel
         const wxString png  = base + ".png";
         const wxString url  = wxString::FromUTF8(avatar_.c_str());
         if (url.Find('\'') != wxNOT_FOUND || url.Find('"') != wxNOT_FOUND) return;
-        const wxString cmd = wxString::Format(
-            "curl -sS -m 8 -o '%s' '%s' && /usr/sbin/magick '%s' -resize 112x112^ -gravity center -extent 112x112 '%s'",
-            webp, url, webp, png);
-        if (wxExecute(cmd, wxEXEC_SYNC | wxEXEC_HIDE_CONSOLE) != 0) return;
+        const wxString cmd = "curl -sS -m 8 -o '" + webp + "' '" + url + "' && /usr/sbin/magick '" + webp + "' -resize 112x112^ -gravity center -extent 112x112 '" + png + "'";
+        const int rc = [&]() { auto u = cmd.utf8_str(); FILE* p = ::popen(u.data(), "r"); return p ? ::pclose(p) : -1; }();
+        if (rc != 0) return;
         wxImage img(png, wxBITMAP_TYPE_PNG);
         if (!img.IsOk()) return;
         img.Rescale(56, 56, wxIMAGE_QUALITY_HIGH);
@@ -550,6 +550,7 @@ class FlashPane final : public wxPanel
                             account_ = u.value("uid", std::string());
                             if (user_changed)
                                 user_changed(nick_, avatar_, account_);
+                            controls();
                         }
                         const bool ok = reply.value("ok", true);
                         const wxString msg = wxString::FromUTF8(reply.value("message", std::string()).c_str());

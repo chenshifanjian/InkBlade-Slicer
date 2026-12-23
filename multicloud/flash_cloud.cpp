@@ -165,6 +165,7 @@ int embedded_flashforge_main(int argc, char **argv) {
     fnet_token_data_t *session = nullptr;
     std::time_t expires_at = 0;
     std::string u_name, u_avatar, u_uid;
+    json u_devices=json::array();
     gchar *uuid=g_uuid_string_random();
     const std::string client=std::string("pc_multicloud_")+uuid; g_free(uuid);
     // Store the session next to the app config (5th argv from the native pane), never in the
@@ -225,7 +226,7 @@ int embedded_flashforge_main(int argc, char **argv) {
     auto save_session=[&](){
         if(!session || !session->accessToken) return;
         json j={{"access_token",clean(session->accessToken)},{"refresh_token",clean(session->refreshToken)},
-                {"expires_at",(long long)expires_at},{"name",u_name},{"avatar",u_avatar},{"uid",u_uid}};
+                {"expires_at",(long long)expires_at},{"name",u_name},{"avatar",u_avatar},{"uid",u_uid},{"devices",u_devices}};
         const std::string tmp=session_file+".tmp";
         int fd=::open(tmp.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
         if(fd<0) return;
@@ -252,7 +253,7 @@ int embedded_flashforge_main(int argc, char **argv) {
     };
     auto clear_session=[&](){
         if(session){sdk.freeToken(session);session=nullptr;}
-        expires_at=0; u_name.clear(); u_avatar.clear(); u_uid.clear();
+        expires_at=0; u_name.clear(); u_avatar.clear(); u_uid.clear(); u_devices=json::array();
         ::unlink(session_file.c_str());
     };
     // On startup reuse the saved refresh token so the login survives restarts.
@@ -306,7 +307,12 @@ int embedded_flashforge_main(int argc, char **argv) {
         reply["ok"]=rc==0 && count>=0 && count<=1000 && (!count || ds);
         reply["devices"]=json::array();
         if(reply["ok"]==true){
-            for(int i=0;i<count;++i)reply["devices"].push_back({{"name",clean(ds[i].name)},{"model",clean(ds[i].model)},{"status",clean(ds[i].status)}});
+            u_devices=json::array();
+            for(int i=0;i<count;++i){
+                reply["devices"].push_back({{"name",clean(ds[i].name)},{"model",clean(ds[i].model)},{"status",clean(ds[i].status)}});
+                u_devices.push_back({{"dev_id",clean(ds[i].devId)},{"dev_name",clean(ds[i].name)},{"dev_model_name",clean(ds[i].model)},{"dev_product_name",clean(ds[i].model)},{"dev_online",std::string(clean(ds[i].status))!="offline"},{"task_status",clean(ds[i].status)}});
+            }
+            save_session();
             reply["message"]="设备列表已更新";
         }else reply["message"]="设备列表不可用，代码 "+std::to_string(rc);
         if(ds)sdk.freeWanDevList(ds,count);
@@ -321,7 +327,7 @@ int embedded_flashforge_main(int argc, char **argv) {
         try {
             const auto action=req.value("action",std::string());
             if(action=="close")break;
-            if(action=="status") {if(session){profile(); public_profile(); save_session();} reply["ok"]=true;reply["message"]=session?"已登录":"请在账号页登录";}
+            if(action=="status") {if(session){profile(); public_profile(); save_session(); json dev; list(dev); if(dev.contains("devices")) reply["devices"]=dev["devices"];} reply["ok"]=true;reply["message"]=session?"已登录":"请在账号页登录";}
             else if(action=="logout") {clear_session();reply["ok"]=true;reply["message"]="已退出登录";reply["devices"]=json::array();}
             else if(action=="refresh")list(reply);
             else if(action=="login" || action=="send_sms"){

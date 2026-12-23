@@ -110,8 +110,16 @@ int FlashforgeCloudServiceAgent::refresh_connection() { return -1; }
 int FlashforgeCloudServiceAgent::get_user_print_info(unsigned int* http_code, std::string* http_body)
 {
     if (http_code) *http_code = 0;
-    if (http_body) *http_body = "{\"devices\":[]}";
-    return -1;
+    if (!http_body) return -1;
+    const auto j = load_session(config_dir_);
+    if (j.is_null()) {
+        *http_body = "{\"devices\":[]}";
+        return -1;
+    }
+    nlohmann::json out;
+    out["devices"] = j.contains("devices") && j["devices"].is_array() ? j["devices"] : nlohmann::json::array();
+    *http_body = out.dump();
+    return 0;
 }
 
 } // namespace Slic3r

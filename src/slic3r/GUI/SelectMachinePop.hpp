@@ -189,7 +189,9 @@ private:
     wxWindow*                         m_placeholder_panel{nullptr};
     HyperLink*                        m_hyperlink{nullptr}; // ORCA
     wxBoxSizer *                      m_sizer_my_devices{nullptr};
+    wxBoxSizer *                      m_sizer_cloud_devices{nullptr};
     wxBoxSizer *                      m_sizer_other_devices{nullptr};
+    wxWindow*                         m_cloud_title{nullptr};
 #if defined(__WINDOWS__)
     wxBoxSizer *                      m_sizer_search_bar{nullptr};
 #endif
@@ -211,6 +213,7 @@ private:
     void on_timer(wxTimerEvent &event);
 
 	void      update_other_devices();
+    void      update_cloud_devices();
     void      update_user_devices();
     bool      search_for_printer(MachineObject* obj);
     void      on_dissmiss_win(wxCommandEvent &event);

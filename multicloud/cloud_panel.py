@@ -70,15 +70,15 @@ def publish_routes(number, routes):
             raise ValueError('Invalid page')
         print(value, flush=True)
     # Let the native cloud agent find the gateway without guessing the port.
-    write_state(number)
+    write_state(number, urls['device_control'])
     sys.stdin.buffer.read(1)
     return {'opened': True}
 
 
-def write_state(number):
+def write_state(number, device_url=''):
     try:
         (DATA/'snapmaker_gateway.json').write_text(
-            json.dumps({'base_url': f'http://127.0.0.1:{number}'}), encoding='utf-8')
+            json.dumps({'base_url': f'http://127.0.0.1:{number}', 'device_url': device_url}), encoding='utf-8')
     except OSError:
         pass
 
@@ -91,7 +91,7 @@ def serve_routes(number, routes):
     This runs detached, holds the same flock, and exits when the app kills it.
     """
     urls = pages(number, routes)
-    write_state(number)
+    write_state(number, urls['device_control'])
     print(urls['home_page'], flush=True)
     while True:
         time.sleep(60)

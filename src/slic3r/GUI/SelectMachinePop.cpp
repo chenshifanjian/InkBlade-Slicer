@@ -823,7 +823,21 @@ void SelectMachinePopup::update_cloud_devices()
                         ? "{\"command\":\"multicloud_flash_logout\"}"
                         : "{\"command\":\"multicloud_snap_logout\"}");
                 };
-                row->on_open = [provider]() {
+                row->on_open = [this, provider]() {
+                    wxString cloud_url;
+                    if (provider == "snapmaker") {
+                        const wxString state_path = wxStandardPaths::Get().GetUserConfigDir() + "/OrcaSlicer-MultiCloud/snapmaker_gateway.json";
+                        std::ifstream in(state_path.ToUTF8().data());
+                        if (in) {
+                            auto j = nlohmann::json::parse(in, nullptr, false);
+                            if (!j.is_discarded() && j.is_object() && j.contains("device_url") && j["device_url"].is_string())
+                                cloud_url = wxString::FromUTF8(j["device_url"].get<std::string>().c_str());
+                        }
+                    }
+                    if (!cloud_url.empty() && on_cloud_open) {
+                        on_cloud_open(cloud_url);
+                        return;
+                    }
                     wxGetApp().handle_web_request(provider == "flashforge"
                         ? "{\"command\":\"multicloud_flash_devices\"}"
                         : "{\"command\":\"multicloud_snap_devices\"}");

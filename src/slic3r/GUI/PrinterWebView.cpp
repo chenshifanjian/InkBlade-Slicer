@@ -504,6 +504,17 @@ void PrinterWebView::OnLoaded(wxWebViewEvent& evt)
     // The web view's initial empty document (about:blank on WebKit) is not the requested page.
     if (evt.GetURL().IsEmpty() || evt.GetURL() == "about:blank")
         return;
+    if (m_dark_mode && m_browser) {
+        const wxString js =
+            "document.documentElement.style.colorScheme='dark';"
+            "if(!document.getElementById('mc-dark')){"
+            "const s=document.createElement('style');s.id='mc-dark';"
+            "s.textContent='html,body,div,section,main,header,footer,nav,aside,form,table{background-color:#1e1e1e!important;color:#e6e6e6!important;border-color:#3a3a3a!important}"
+            "input,select,textarea,button{background-color:#2a2a2a!important;color:#eee!important;border-color:#444!important}"
+            "a{color:#4fd1c5!important}img,video,svg{filter:none!important}';"
+            "document.head.appendChild(s);}";
+        m_browser->RunScript(js);
+    }
     if (m_agent_view) {
         if (evt.GetId() == m_browser->GetId() && m_agent_loading) {
             m_agent_loading = false;

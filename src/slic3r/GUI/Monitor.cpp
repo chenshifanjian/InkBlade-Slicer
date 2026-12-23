@@ -175,6 +175,7 @@ MonitorPanel::MonitorPanel(wxWindow* parent, wxWindowID id, const wxPoint& pos, 
     : wxPanel(parent, id, pos, size, style),
     m_select_machine(SelectMachinePopup(this))
 {
+    m_select_machine.on_cloud_open = [this](const wxString& url) { show_cloud_web(url); };
     SetBackgroundColour(*wxWHITE);
 #ifdef __WINDOWS__
     SetDoubleBuffered(true);
@@ -312,7 +313,7 @@ void MonitorPanel::update_web_tab()
     const std::string device_id = machine ? machine->get_dev_id() : std::string();
 
     const std::string url_str = machine ? agent->get_printer_web_url(device_id) : std::string();
-    const wxString url = wxString::FromUTF8(url_str.c_str());
+    const wxString url = !m_cloud_web_url.empty() ? m_cloud_web_url : wxString::FromUTF8(url_str.c_str());
 
     if (m_web_agent.lock() != agent || m_web_device_id != device_id) {
         if (auto* view = m_web_page->get())
@@ -339,10 +340,30 @@ PrinterWebView* MonitorPanel::web_view() const
     return m_web_page ? m_web_page->get() : nullptr;
 }
 
+void MonitorPanel::show_cloud_web(const wxString& url)
+{
+    if (!m_web_page || url.empty())
+        return;
+    m_cloud_web_url = url;
+    auto* view = m_web_page->get();
+    if (view) {
+        view->set_dark_mode(true);
+        view->load_agent_url(url);
+    }
+    int idx = m_tabpanel->FindPage(m_web_page);
+    if (idx == wxNOT_FOUND) {
+        m_tabpanel->AddPage(m_web_page, _L("Cloud Device"), false);
+        idx = m_tabpanel->FindPage(m_web_page);
+    }
+    if (idx != wxNOT_FOUND)
+        m_tabpanel->SetSelection(idx);
+}
+
 void MonitorPanel::set_default()
 {
     obj = nullptr;
     last_conn_type = "undefined";
+    m_cloud_web_url.clear();
 
     /* reset status panel*/
     m_status_info_panel->set_default();

@@ -107,6 +107,7 @@ private:
     std::weak_ptr<IPrinterAgent> m_web_agent;
     std::string m_web_device_id;
     wxString m_web_url;
+    wxString m_cloud_web_url;
 
 	/* side tools */
     SideTools*      m_side_tools{nullptr};
@@ -181,6 +182,7 @@ public:
     void update_network_version_footer();
     void update_web_tab();
     PrinterWebView* web_view() const;
+    void show_cloud_web(const wxString& url);
 };
 
 

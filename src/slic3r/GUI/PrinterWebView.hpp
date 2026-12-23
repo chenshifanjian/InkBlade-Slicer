@@ -53,6 +53,7 @@ public:
     void OnNewWindow(wxWebViewEvent& evt);
     void OnScriptMessage(wxWebViewEvent& evt);
     void reload();
+    void set_dark_mode(bool dark) { m_dark_mode = dark; }
     // Keeps the page's current zoom in the app config, to apply to the pages loaded later.
     void save_zoom();
     void update_mode();
@@ -83,6 +84,7 @@ private:
     bool m_reset_on_show{false};
     bool m_agent_view{false};
     bool m_agent_loading{false};
+    bool m_dark_mode{false};
     bool m_agent_attempted{false};
 
     // DECLARE_EVENT_TABLE()

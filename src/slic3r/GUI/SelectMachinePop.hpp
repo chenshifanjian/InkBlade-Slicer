@@ -9,6 +9,7 @@
 #include <memory>
 #include <string>
 #include <map>
+#include <functional>
 #include "slic3r/GUI/Widgets/TextInput.hpp"
 #include <wx/wx.h>
 #include <wx/intl.h>
@@ -180,6 +181,7 @@ public:
     void update_machine_list(wxCommandEvent &event);
     void start_ssdp(bool on_off);
     bool was_dismiss() { return m_dismiss; }
+    std::function<void(const wxString&)> on_cloud_open;
 
 private:
     int                               m_my_devices_count{0};

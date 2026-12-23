@@ -280,7 +280,9 @@ int embedded_flashforge_main(int argc, char **argv) {
                     tok->accessToken=::strdup(at.c_str());
                     tok->refreshToken=::strdup(rt.c_str());
                     tok->expiresIn=(int)std::min<long long>(saved_exp-(long long)std::time(nullptr),INT_MAX);
-                    set_session(tok); profile(); public_profile();
+                    set_session(tok);
+                    if(u_uid.empty()) u_uid=saved.value("uid",std::string());
+                    profile(); public_profile();
                     if(u_name.empty()) u_name=saved.value("name",std::string());
                     if(u_avatar.empty()) u_avatar=saved.value("avatar",std::string());
                     if(u_uid.empty()) u_uid=saved.value("uid",std::string());
@@ -319,7 +321,7 @@ int embedded_flashforge_main(int argc, char **argv) {
         try {
             const auto action=req.value("action",std::string());
             if(action=="close")break;
-            if(action=="status") {if(session){profile(); public_profile();} reply["ok"]=true;reply["message"]=session?"已登录":"请在账号页登录";}
+            if(action=="status") {if(session){profile(); public_profile(); save_session();} reply["ok"]=true;reply["message"]=session?"已登录":"请在账号页登录";}
             else if(action=="logout") {clear_session();reply["ok"]=true;reply["message"]="已退出登录";reply["devices"]=json::array();}
             else if(action=="refresh")list(reply);
             else if(action=="login" || action=="send_sms"){

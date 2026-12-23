@@ -283,6 +283,7 @@ int embedded_flashforge_main(int argc, char **argv) {
                     tok->expiresIn=(int)std::min<long long>(saved_exp-(long long)std::time(nullptr),INT_MAX);
                     set_session(tok);
                     if(u_uid.empty()) u_uid=saved.value("uid",std::string());
+                    u_devices=saved.value("devices",json::array());
                     profile(); public_profile();
                     if(u_name.empty()) u_name=saved.value("name",std::string());
                     if(u_avatar.empty()) u_avatar=saved.value("avatar",std::string());

@@ -71,11 +71,63 @@
 			</div>
 		</div>
 
-		<button type="button" id="FlashforgeDevices" class="AccountRow AccountRowCompact" style="display:none;color:inherit;background:transparent;border:0" onclick="SendSimpleCommand('multicloud_flash_devices')" aria-pressed="false">闪铸云 · 设备</button>
-        <button type="button" id="FlashforgeAccount" class="AccountRow AccountRowCompact" style="display:none;color:inherit;background:transparent;border:0" onclick="SendSimpleCommand('multicloud_flash_account')">闪铸账号</button>
-        <button type="button" id="SnapmakerCloud" class="AccountRow AccountRowCompact" style="display:none;color:inherit;background:transparent;border:0" onclick="SendSimpleCommand('multicloud_snap_devices')" aria-pressed="false">快造云 · 设备</button>
-        <button type="button" id="SnapmakerAccount" class="AccountRow AccountRowCompact" style="display:none;color:inherit;background:transparent;border:0" onclick="SendSimpleCommand('multicloud_snap_account')">快造账号</button>
-        <!-- Shared account menu, anchored under the row it was opened from.
+		<div id="FlashforgeCloudSection">
+			<div id="FlashforgeDevices" tabindex="0" role="button" class="Expanded" aria-pressed="false" title="设备"
+				 onClick="SendSimpleCommand('multicloud_flash_devices')">
+				<svg class="SectionChevron" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+					<path d="M4.5 2.5L8 6L4.5 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+				</svg>
+				<span class="SectionLabel">Flashforge Cloud</span>
+				<span id="FlashforgeStatusDot"></span>
+			</div>
+
+			<div id="FlashforgeCloudBody" class="Expanded">
+				<div id="FlashforgeAccount" class="AccountRow AccountRowCompact" tabindex="0" role="button" aria-pressed="false"
+					 onClick="OnAccountRowClick('flashforge')">
+					<span class="AccountAvatar">
+						<img id="FlashforgeAvatarIcon" class="AccountAvatarImg" alt="" onerror="OnAvatarLoadError(this)" />
+					</span>
+					<span class="AccountText">
+						<span id="FlashforgeUserName" class="AccountName"></span>
+						<span class="AccountSecondary" data-i18n="not_signed_in">Not signed in</span>
+					</span>
+					<span class="AccountSignIn" data-i18n="login">Login</span>
+					<svg class="AccountChevron" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+						<path d="M3 4.75L6 7.75L9 4.75" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+				</div>
+			</div>
+		</div>
+
+		<div id="SnapmakerCloudSection">
+			<div id="SnapmakerCloud" tabindex="0" role="button" class="Expanded" aria-pressed="false" title="设备"
+				 onClick="SendSimpleCommand('multicloud_snap_devices')">
+				<svg class="SectionChevron" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+					<path d="M4.5 2.5L8 6L4.5 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+				</svg>
+				<span class="SectionLabel">Snapmaker Cloud</span>
+				<span id="SnapmakerStatusDot"></span>
+			</div>
+
+			<div id="SnapmakerCloudBody" class="Expanded">
+				<div id="SnapmakerAccount" class="AccountRow AccountRowCompact" tabindex="0" role="button" aria-pressed="false"
+					 onClick="OnAccountRowClick('snapmaker')">
+					<span class="AccountAvatar">
+						<img id="SnapmakerAvatarIcon" class="AccountAvatarImg" alt="" onerror="OnAvatarLoadError(this)" />
+					</span>
+					<span class="AccountText">
+						<span id="SnapmakerUserName" class="AccountName"></span>
+						<span class="AccountSecondary" data-i18n="not_signed_in">Not signed in</span>
+					</span>
+					<span class="AccountSignIn" data-i18n="login">Login</span>
+					<svg class="AccountChevron" viewBox="0 0 12 12" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+						<path d="M3 4.75L6 7.75L9 4.75" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+					</svg>
+				</div>
+			</div>
+		</div>
+
+		<!-- Shared account menu, anchored under the row it was opened from.
 		     The row already carries the avatar, name and provider, so the menu only
 		     adds the account handle. -->
 		<div id="AccountMenu" role="menu">
@@ -212,7 +264,6 @@
 
 </script>
 </html>
-
 
 
 

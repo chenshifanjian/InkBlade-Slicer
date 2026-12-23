@@ -9,7 +9,7 @@ class Check: public wxApp {
 public:
     bool OnInit() override {
         auto* frame=new wxFrame(nullptr,wxID_ANY,"MultiCloud test");
-        auto* pane=new SnapPane(frame,argv[1],[]{return true;},[this]{ ExitMainLoop(); });
+        auto* pane=new SnapPane(frame,argv[1],argv[2],[]{return true;},[this]{ ExitMainLoop(); });
         pane->Bind(wxEVT_WEBVIEW_LOADED,[=](wxWebViewEvent& e){
             if(!e.GetURL().StartsWith("http://127.0.0.1:")) return;
             if(++loads==1) {

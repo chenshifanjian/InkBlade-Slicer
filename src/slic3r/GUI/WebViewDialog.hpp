@@ -53,6 +53,9 @@ public:
 #ifdef __linux__
     void open_snap(bool devices);
     void open_flash(bool devices);
+    // Sign out of a vendor cloud session held by an embedded pane (home sidebar "退出").
+    bool flash_logout();
+    bool snap_logout();
 #endif
 
     void load_url(wxString& url);

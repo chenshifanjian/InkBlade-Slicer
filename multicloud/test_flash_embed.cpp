@@ -13,6 +13,7 @@ public:
     {
         auto* frame = new wxFrame(nullptr, wxID_ANY, "MultiCloud embedded SDK test");
         auto* pane  = new FlashPane(frame, argv[1], argv[2], argv[3], [] { return true; }, [] {});
+        frame->SetClientSize(1000, 700);
         frame->Show();
         pane->Open(false);
         Bind(
@@ -20,6 +21,13 @@ public:
             [=](wxTimerEvent&) {
                 auto* button = dynamic_cast<wxButton*>(wxWindow::FindWindowByName("flash-login", pane));
                 auto* label  = dynamic_cast<wxStaticText*>(wxWindow::FindWindowByName("flash-status", pane));
+                auto* list   = wxWindow::FindWindowByName("flash-devices", pane);
+                auto* field  = wxWindow::FindWindowByName("flash-phone", pane);
+                if (!list || !field || list->IsShown() || field->GetSize().x > pane->FromDIP(440)) {
+                    std::puts("Invalid login layout");
+                    ExitMainLoop();
+                    return;
+                }
                 if (button && button->IsEnabled()) {
                     wxCommandEvent click(wxEVT_BUTTON, button->GetId());
                     button->GetEventHandler()->ProcessEvent(click);

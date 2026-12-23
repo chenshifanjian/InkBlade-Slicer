@@ -13,3 +13,10 @@ def vendor_origin(url):
     parts = urlsplit(url)
     if parts.scheme == 'https' and parts.netloc in ('desktop.voxelshare.com',):
         return 'https://' + parts.netloc
+
+def snap_enabled(config_path):
+    import json
+    cfg = json.loads(config_path.read_text(encoding='utf-8'))
+    app = cfg['app']
+    return (app.get('stealth_mode') is False and cfg.get('firstguide', {}).get('finish') is True
+            and 'snapmaker' in app.get('cloud_providers', '').split(';'))

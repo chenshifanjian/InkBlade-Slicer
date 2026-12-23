@@ -947,6 +947,18 @@ set(SLIC3R_GUI_SOURCES
     Utils/Moonraker.hpp
     Utils/BBLCloudServiceAgent.cpp
     Utils/BBLCloudServiceAgent.hpp
+    Utils/MultiCloudCloudAgentBase.cpp
+    Utils/MultiCloudCloudAgentBase.hpp
+    Utils/MultiCloudPrinterAgentBase.cpp
+    Utils/MultiCloudPrinterAgentBase.hpp
+    Utils/FlashforgeCloudServiceAgent.cpp
+    Utils/FlashforgeCloudServiceAgent.hpp
+    Utils/FlashforgeCloudPrinterAgent.cpp
+    Utils/FlashforgeCloudPrinterAgent.hpp
+    Utils/SnapmakerCloudServiceAgent.cpp
+    Utils/SnapmakerCloudServiceAgent.hpp
+    Utils/SnapmakerCloudPrinterAgent.cpp
+    Utils/SnapmakerCloudPrinterAgent.hpp
     Utils/BBLPrinterAgent.cpp
     Utils/BBLPrinterAgent.hpp
     Utils/BBLNetworkPlugin.cpp

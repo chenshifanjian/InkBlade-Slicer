@@ -7,6 +7,7 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+import time
 import gi
 gi.require_version('Gtk','3.0')
 from gi.repository import Gtk, GLib
@@ -68,7 +69,39 @@ def publish_routes(number, routes):
         if any(ord(c)<32 for c in value) or len(value)>2048:
             raise ValueError('Invalid page')
         print(value, flush=True)
+    # Let the native cloud agent find the gateway without guessing the port.
+    write_state(number)
     sys.stdin.buffer.read(1)
+    return {'opened': True}
+
+
+def write_state(number):
+    try:
+        (DATA/'snapmaker_gateway.json').write_text(
+            json.dumps({'base_url': f'http://127.0.0.1:{number}'}), encoding='utf-8')
+    except OSError:
+        pass
+
+
+def serve_routes(number, routes):
+    """Keep the gateway alive for the whole app session.
+
+    The native cloud agent needs the gateway's base URL before the user ever
+    opens the panel (the floating login dialog loads the vendor page directly).
+    This runs detached, holds the same flock, and exits when the app kills it.
+    """
+    urls = pages(number, routes)
+    write_state(number)
+    print(urls['home_page'], flush=True)
+    while True:
+        time.sleep(60)
+
+
+def run_service(conf):
+    DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (DATA/'snapmaker.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        open_snap(serve_routes)
     return {'opened': True}
 
 
@@ -132,19 +165,22 @@ def main(brand):
 if __name__ == '__main__':
     os.umask(0o077)
     try:
-        if sys.argv[1:] == ['--embedded']:
-            cfg = json.loads((DATA/'OrcaSlicer.conf').read_text(encoding='utf8'))
-            app = cfg['app']
-            if (app.get('stealth_mode') is not False or cfg.get('firstguide',{}).get('finish') is not True
-                    or 'snapmaker' not in app.get('cloud_providers','').split(';')):
+        if sys.argv[1:2] == ['--service']:
+            if len(sys.argv) != 3: sys.exit(2)
+            run_service(Path(sys.argv[2]))
+            sys.exit(0)
+        if sys.argv[1:2] == ['--embedded']:
+            from cloud import snap_enabled
+            if len(sys.argv) != 3 or not snap_enabled(Path(sys.argv[2])):
                 sys.exit(2)
+            DATA.mkdir(mode=0o700, parents=True, exist_ok=True)
             with (DATA/'snapmaker.lock').open('a') as lock:
                 fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
                 open_snap(publish_routes)
             sys.exit(0)
         sys.exit(main(sys.argv[1]))
     except BlockingIOError:
-        if '--embedded' in sys.argv: sys.exit(3)
+        if '--service' in sys.argv or '--embedded' in sys.argv: sys.exit(3)
         alert('该服务窗口已打开。')
     except Exception:
         if '--embedded' in sys.argv: sys.exit(4)

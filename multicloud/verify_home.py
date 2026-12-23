@@ -18,6 +18,13 @@ if __name__ == '__main__':
                 assert page.locator('#FlashforgeDevices' if name=='Flashforge' else '#SnapmakerCloud').is_visible() == (name.lower() in active)
         print('Normal navigation; no cards; both provider switches independent')
         page.evaluate("HandleStudio({command:'cloud_providers_info',data:{providers:['orca','snapmaker']}});window.sent=[];window.SendWXMessage=s=>sent.push(JSON.parse(s).command);true")
+        for brand, route in [('Snapmaker','snap'),('Flashforge','flash')]:
+            page.evaluate("brand => HandleStudio({command:'cloud_providers_info',data:{providers:['orca','bbl',brand.toLowerCase()]}})", brand)
+            row = page.locator('#'+brand+'Account')
+            assert row.locator('.AccountAvatar').is_visible()
+            row.locator('.AccountSignIn').click(timeout=1500)
+            assert page.evaluate('sent.splice(0)') == ['multicloud_'+route+'_account']
+        page.evaluate("HandleStudio({command:'cloud_providers_info',data:{providers:['orca','snapmaker']}})")
         page.locator('#SnapmakerCloud').click(timeout=1500)
         assert page.evaluate("sent.pop()") == 'multicloud_snap_devices'
         page.evaluate('SetSnapMode(true)')

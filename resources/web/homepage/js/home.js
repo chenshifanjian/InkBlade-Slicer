@@ -119,6 +119,14 @@ function HandleStudio( pVal )
     SetBambuLoginInfo(pVal["data"]["avatar"], pVal["data"]["name"]);
   } else if (strCmd == "studio_bambu_useroffline") {
     SetBambuUserOffline();
+  } else if (strCmd == "studio_snapmaker_userlogin") {
+    SetSnapmakerLoginInfo(true, pVal["data"]["avatar"], pVal["data"]["name"], pVal["data"]["account"]);
+  } else if (strCmd == "studio_snapmaker_useroffline") {
+    SetSnapmakerLoginInfo(false);
+  } else if (strCmd == "studio_flashforge_userlogin") {
+    SetFlashforgeLoginInfo(true, pVal["data"]["avatar"], pVal["data"]["name"], pVal["data"]["account"]);
+  } else if (strCmd == "studio_flashforge_useroffline") {
+    SetFlashforgeLoginInfo(false);
   } else if (strCmd == "studio_set_mallurl") {
     SetMallUrl(pVal["data"]["url"]);
   } else if (strCmd == "studio_clickmenu") {
@@ -128,8 +136,8 @@ function HandleStudio( pVal )
   } else if (strCmd == "cloud_providers_info") {
     var providers = (pVal["data"] && pVal["data"]["providers"]) || [];
 
-    $('#FlashforgeDevices,#FlashforgeAccount').toggle(providers.indexOf("flashforge") >= 0);
-    $("#SnapmakerCloud,#SnapmakerAccount").toggle(providers.indexOf("snapmaker") >= 0);
+    $('#FlashforgeCloudSection').toggle(providers.indexOf("flashforge") >= 0);
+    $("#SnapmakerCloudSection").toggle(providers.indexOf("snapmaker") >= 0);
     if (providers.indexOf("bbl") >= 0) {
       $("#BambuCloudSection").show();
     } else {
@@ -240,19 +248,50 @@ var AccountRows = {
   orca:  { row: "#OrcaAccount",  name: "#UserName",      avatar: "#UserAvatarIcon",  dot: null,
            loginCmd: "homepage_orca_login_or_register",  logoutCmd: "homepage_orca_logout" },
   bambu: { row: "#BambuAccount", name: "#BambuUserName", avatar: "#BambuAvatarIcon", dot: "#BambuStatusDot",
-           loginCmd: "homepage_bambu_login_or_register", logoutCmd: "homepage_bambu_logout" }
+           loginCmd: "homepage_bambu_login_or_register", logoutCmd: "homepage_bambu_logout" },
+  flashforge: { row: "#FlashforgeAccount", name: "#FlashforgeUserName", avatar: "#FlashforgeAvatarIcon", dot: "#FlashforgeStatusDot",
+           fallback: "silhouette",
+           loginCmd: "multicloud_flash_account", logoutCmd: "multicloud_flash_logout" },
+  snapmaker: { row: "#SnapmakerAccount", name: "#SnapmakerUserName", avatar: "#SnapmakerAvatarIcon", dot: "#SnapmakerStatusDot",
+           fallback: "silhouette",
+           loginCmd: "multicloud_snap_account", logoutCmd: "multicloud_snap_logout" }
 };
 
 var BAMBU_FOLD_KEY = "OrcaHome_BambuCloudExpanded";
 
 var m_OpenAccountMenu = null;
 
-function SetAccountAvatar(selector, strAvatar) {
-  if (strAvatar != null && strAvatar.trim() !== '') {
-    if ($(selector).attr("src") !== strAvatar) $(selector).attr("src", strAvatar);
-  } else {
-    $(selector).removeAttr("src");
+function SetAccountAvatar(selector, strAvatar, strName, strFallback) {
+  var avatar = (strAvatar != null) ? String(strAvatar).trim() : '';
+  if (avatar !== '' && avatar.indexOf('avatar_default') < 0) {
+    if ($(selector).attr("src") !== avatar) $(selector).attr("src", avatar);
+    return;
   }
+  /*----no usable avatar from the vendor (or none supplied): multi-cloud rows use
+    a neutral silhouette; never the nickname-derived studio badge----*/
+  if (strFallback === 'silhouette') {
+    var generic = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+      + '<rect width="64" height="64" rx="32" fill="#e5e7eb"/>'
+      + '<circle cx="32" cy="24" r="11" fill="#9ca3af"/>'
+      + '<path d="M12 56c0-11 9-18 20-18s20 7 20 18" fill="#9ca3af"/>'
+      + '</svg>';
+    var gsrc = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(generic);
+    if ($(selector).attr("src") !== gsrc) $(selector).attr("src", gsrc);
+    return;
+  }
+  var label = (strName || '').trim();
+  if (label === '') {
+    $(selector).removeAttr("src");
+    return;
+  }
+  var ch = Array.from(label)[0].toUpperCase()
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">'
+    + '<rect width="64" height="64" rx="32" fill="#16745f"/>'
+    + '<text x="32" y="43" text-anchor="middle" font-family="sans-serif" font-size="30" font-weight="600" fill="#fff">'
+    + ch + '</text></svg>';
+  var src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  if ($(selector).attr("src") !== src) $(selector).attr("src", src);
 }
 
 function OnAvatarLoadError(img) {
@@ -263,7 +302,7 @@ function SetAccountSignedIn(strProvider, strAvatar, strName, strHandle) {
   var account = AccountRows[strProvider];
 
   $(account.name).text(strName).attr("title", strName);  /*----long names are ellipsized----*/
-  SetAccountAvatar(account.avatar, strAvatar);
+  SetAccountAvatar(account.avatar, strAvatar, strName, account.fallback);
   /*----the handle is the one thing the row does not already show----*/
   $(account.row).addClass("SignedIn").data("handle", strHandle !== strName ? strHandle : null);
   $(account.dot).addClass("Online");
@@ -281,6 +320,15 @@ function SetAccountSignedOut(strProvider) {
   $(account.dot).removeClass("Online");
 }
 
+
+function SetFlashforgeLoginInfo(strSignedIn, strAvatar, strName, strHandle) {
+  if (strSignedIn) SetAccountSignedIn("flashforge", strAvatar || null, strName || "闪铸云", strHandle || null);
+  else SetAccountSignedOut("flashforge");
+}
+function SetSnapmakerLoginInfo(strSignedIn, strAvatar, strName, strHandle) {
+  if (strSignedIn) SetAccountSignedIn("snapmaker", strAvatar || null, strName || "快造云", strHandle || null);
+  else SetAccountSignedOut("snapmaker");
+}
 function OnAccountRowClick(strProvider) {
   var account = AccountRows[strProvider];
   var row = $(account.row);
@@ -695,4 +743,3 @@ function OpenOneStaffPickModel( ModelID )
 
 //---------------Global-----------------
 window.postMessage = HandleStudio;
-

@@ -8,6 +8,8 @@
 #include "OrcaCloudServiceAgent.hpp"
 #include "BBLCloudServiceAgent.hpp"
 #include "BBLNetworkPlugin.hpp"
+#include "FlashforgeCloudServiceAgent.hpp"
+#include "SnapmakerCloudServiceAgent.hpp"
 #include "libslic3r/AppConfig.hpp"
 #include <memory>
 #include <string>
@@ -22,6 +24,8 @@ static constexpr char MOONRAKER_PRINTER_AGENT_ID[] = "moonraker";
 static constexpr char QIDI_PRINTER_AGENT_ID[] = "qidi";
 static constexpr char SNAPMAKER_PRINTER_AGENT_ID[] = "snapmaker";
 static constexpr char CREALITYPRINT_PRINTER_AGENT_ID[] = "crealityprint";
+static constexpr char FLASHFORGE_CLOUD_PRINTER_AGENT_ID[] = "flashforge";
+static constexpr char SNAPMAKER_CLOUD_PRINTER_AGENT_ID[] = "snapmaker_cloud";
 
 // Factory function type for creating printer agents
 using PrinterAgentFactory =
@@ -161,6 +165,10 @@ public:
                 return nullptr;
             }
             return std::make_shared<BBLCloudServiceAgent>();
+        } else if (provider == FLASHFORGE_CLOUD_PROVIDER) {
+            return std::make_shared<FlashforgeCloudServiceAgent>(log_dir);
+        } else if (provider == SNAPMAKER_CLOUD_PROVIDER) {
+            return std::make_shared<SnapmakerCloudServiceAgent>(log_dir);
         }
         return nullptr;
     }

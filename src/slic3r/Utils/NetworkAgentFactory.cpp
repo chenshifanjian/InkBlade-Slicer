@@ -10,6 +10,8 @@
 #include "slic3r/plugin/PluginManager.hpp"
 #include "slic3r/plugin/pluginTypes/printerAgent/PrinterAgentPluginCapability.hpp"
 #include "CrealityPrintAgent.hpp"
+#include "FlashforgeCloudPrinterAgent.hpp"
+#include "SnapmakerCloudPrinterAgent.hpp"
 #include <algorithm>
 #include <boost/log/trivial.hpp>
 #include <chrono>
@@ -189,6 +191,27 @@ void NetworkAgentFactory::register_all_agents()
                                             // CrealityPrintAgent extends Moonraker behaviour
                                             // for K-series boards with CFS support.
     register_agent<MoonrakerPrinterAgent>();
+
+    // Vendor cloud agents. Distinct ids: the upstream "snapmaker" id stays with
+    // the LAN Moonraker agent, so cloud and LAN coexist.
+    {
+        auto info = FlashforgeCloudPrinterAgent::get_agent_info_static();
+        register_printer_agent(info.id, info.name,
+                               [](std::shared_ptr<ICloudServiceAgent> cloud_agent, const std::string& log_dir) -> std::shared_ptr<IPrinterAgent> {
+                                   auto agent = std::make_shared<FlashforgeCloudPrinterAgent>(log_dir);
+                                   if (cloud_agent) agent->set_cloud_agent(cloud_agent);
+                                   return agent;
+                               });
+    }
+    {
+        auto info = SnapmakerCloudPrinterAgent::get_agent_info_static();
+        register_printer_agent(info.id, info.name,
+                               [](std::shared_ptr<ICloudServiceAgent> cloud_agent, const std::string& log_dir) -> std::shared_ptr<IPrinterAgent> {
+                                   auto agent = std::make_shared<SnapmakerCloudPrinterAgent>(log_dir);
+                                   if (cloud_agent) agent->set_cloud_agent(cloud_agent);
+                                   return agent;
+                               });
+    }
 
     // Keep BBL as a built-in option. Python printer-agent plugins with the
     // same AgentInfo ID are listed separately under the plugin registry key.

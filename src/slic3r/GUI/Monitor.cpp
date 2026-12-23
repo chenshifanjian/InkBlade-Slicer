@@ -28,6 +28,9 @@
 #include <wx/notebook.h>
 #include <wx/scrolwin.h>
 #include <wx/sizer.h>
+#ifdef __linux__
+#include "WebViewDialog.hpp"
+#endif
 
 #include <wx/bmpcbox.h>
 #include <wx/bmpbuttn.h>
@@ -137,6 +140,37 @@ AddMachinePanel::~AddMachinePanel() {
     m_button_add_machine->Disconnect(wxEVT_COMMAND_BUTTON_CLICKED, wxCommandEventHandler(AddMachinePanel::on_add_machine), NULL, this);
 }
 
+#ifdef __linux__
+MultiCloudDevicePanel::MultiCloudDevicePanel(wxWindow* parent) : wxPanel(parent)
+{
+    SetBackgroundColour(wxColour("#FEFFFF"));
+    auto* root = new wxBoxSizer(wxVERTICAL);
+    auto* inner = new wxBoxSizer(wxVERTICAL);
+    auto* title = new wxStaticText(this, wxID_ANY, wxString::FromUTF8("多云设备"));
+    title->SetFont(title->GetFont().Bold().Larger());
+    inner->Add(title, 0, wxALL, FromDIP(18));
+    inner->Add(new wxStaticText(this, wxID_ANY, wxString::FromUTF8(
+        "在下方登录厂商云账号，登录后设备会出现在左侧「设备」列表里，"
+        "无需在此页查看设备。")), 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(18));
+
+    auto* buttons = new wxBoxSizer(wxHORIZONTAL);
+    auto* open_flash = new wxButton(this, wxID_ANY, wxString::FromUTF8("打开闪铸云"));
+    auto* open_snap  = new wxButton(this, wxID_ANY, wxString::FromUTF8("打开快造云"));
+    open_flash->Bind(wxEVT_BUTTON, [](wxCommandEvent&) {
+        if (auto* home = WebViewPanel::if_built()) home->open_flash(false);
+    });
+    open_snap->Bind(wxEVT_BUTTON, [](wxCommandEvent&) {
+        if (auto* home = WebViewPanel::if_built()) home->open_snap(false);
+    });
+    buttons->Add(open_flash, 0, wxRIGHT, FromDIP(12));
+    buttons->Add(open_snap, 0, 0);
+    inner->Add(buttons, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(18));
+    inner->AddStretchSpacer();
+    root->Add(inner, 1, wxEXPAND | wxALL, FromDIP(8));
+    SetSizer(root);
+}
+#endif
+
 MonitorPanel::MonitorPanel(wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxSize& size, long style)
     : wxPanel(parent, id, pos, size, style),
     m_select_machine(SelectMachinePopup(this))
@@ -232,6 +266,8 @@ void MonitorPanel::init_tabpanel()
     // where built() must already be false.
     add_build_steps_of(*m_status_info_panel);
     m_tabpanel->AddPage(m_status_info_panel, _L("Status"), true);
+    // Vendor cloud devices are listed directly under "My Devices" (SelectMachinePopup),
+    // so no separate multi-cloud tab is added here.
     add_build_step([this] {
         m_media_file_panel = new MediaFilePanel(m_tabpanel);
         m_tabpanel->AddPage(m_media_file_panel, _L("Storage"), false);

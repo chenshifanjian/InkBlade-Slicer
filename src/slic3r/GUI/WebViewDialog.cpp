@@ -553,7 +553,7 @@ void WebViewPanel::open_snap(bool devices)
 {
     if (!m_snap) {
         const auto path = wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath() + "/../multicloud/cloud_panel.py";
-        m_snap = new ::SnapPane(this, path, [] {
+        m_snap = new ::SnapPane(this, path, wxString::FromUTF8(wxGetApp().app_config->config_path().c_str()), [] {
             auto* cfg = wxGetApp().app_config;
             return cfg && !cfg->get_stealth_mode() && cfg->has_cloud_provider("snapmaker");
         }, [this] {
@@ -561,6 +561,9 @@ void WebViewPanel::open_snap(bool devices)
             m_snap->Hide();
             apply_cloud_layout(false);
             RunScript("GotoMenu('recent')");
+        }, [this](bool signed_in) {
+            RunScript(wxString::Format("SetSnapmakerLoginInfo(%s)", signed_in ? "true" : "false"));
+            if (signed_in) RunScript("SendSimpleCommand('multicloud_provider_devices')");
         });
         m_content_sizer->Add(m_snap, 1, wxEXPAND);
     }
@@ -578,12 +581,19 @@ void WebViewPanel::open_flash(bool devices)
         const auto dir=wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath();
         const auto lib=wxFileName::GetHomeDir()+"/AppImages/flash-studio-1.7.9/bin/libFlashNetwork.so";
         const auto dat=wxFileName::GetHomeDir()+"/AppImages/flash-studio-1.7.9/resources/data/FLASHNETWORK9.DAT";
-        m_flash=new ::FlashPane(this,dir+"/../multicloud/flash-cloud",lib,dat,[this]{
+        m_flash=new ::FlashPane(this,dir+"/../multicloud/flash-cloud",lib,dat,wxString::FromUTF8(wxGetApp().app_config->config_path().c_str()),[this]{
             auto* c=wxGetApp().app_config;
             return c && !c->get_stealth_mode() && c->has_cloud_provider("flashforge");
         },[this]{
             if(!m_flash->IsShown())return;
             m_flash->Hide();apply_cloud_layout(false);RunScript("GotoMenu('recent')");
+        }, [this](bool signed_in) {
+            RunScript(wxString::Format("SetFlashforgeLoginInfo(%s)", signed_in ? "true" : "false"));
+            if (signed_in) RunScript("SendSimpleCommand('multicloud_provider_devices')");
+        }, [this](const std::string& name, const std::string& avatar, const std::string& account) {
+            auto q = [](const std::string& v) { return nlohmann::json(v).dump(); };
+            const std::string js = "SetFlashforgeLoginInfo(true, " + q(avatar) + ", " + q(name) + ", " + q(account) + ")";
+            RunScript(wxString::FromUTF8(js.c_str()));
         });
         m_content_sizer->Add(m_flash,1,wxEXPAND);
     }
@@ -591,6 +601,18 @@ void WebViewPanel::open_flash(bool devices)
     if(m_snap)m_snap->Hide();
     m_flash_devices=devices;m_flash->Show();apply_cloud_layout(true);
     RunScript(devices?"SetFlashMode(true)":"SetFlashMode(false)");m_flash->Open(devices);
+}
+bool WebViewPanel::flash_logout()
+{
+    if (!m_flash) return false;
+    m_flash->Logout();
+    return true;
+}
+bool WebViewPanel::snap_logout()
+{
+    if (!m_snap) return false;
+    m_snap->Logout();
+    return true;
 }
 #endif
 

@@ -63,6 +63,16 @@ class PrinterWebView;
 class SidebarPrinterWebView;
 template <class Panel> class LazyPage;
 
+#ifdef __linux__
+class MultiCloudDevicePanel : public wxPanel {
+public:
+    explicit MultiCloudDevicePanel(wxWindow* parent);
+    ~MultiCloudDevicePanel() override = default;
+private:
+    wxNotebook* m_book{nullptr};
+};
+#endif
+
 class AddMachinePanel : public wxPanel
 {
 protected:
@@ -85,6 +95,9 @@ class MonitorPanel : public wxPanel, public StagedBuild, public LazyInstance<Mon
 private:
     Tabbook*		m_tabpanel{ nullptr };
     wxSizer*        m_main_sizer{ nullptr };
+#ifdef __linux__
+    MultiCloudDevicePanel* m_multicloud_panel{nullptr};
+#endif
 
     StatusPanel*        m_status_info_panel{ nullptr };
     MediaFilePanel*     m_media_file_panel{ nullptr };

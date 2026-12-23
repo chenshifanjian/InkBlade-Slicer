@@ -19,6 +19,10 @@
 #include "PresetBundleDialog.hpp"
 #include "WebUserLoginDialog.hpp"
 #include "WebViewDialog.hpp"
+#ifdef __linux__
+#include "SnapPane.hpp"
+#include "FlashPane.hpp"
+#endif
 #include "slic3r/Utils/BBLCloudServiceAgent.hpp"
 #include "slic3r/Utils/CloudDeleteQueue.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
@@ -5556,7 +5560,10 @@ std::string GUI_App::get_printer_cloud_provider() const
     const std::string agent_id = resolve_printer_agent_id(
         preset_bundle ? preset_bundle->printers.get_edited_preset().config.opt_string("printer_agent")
                       : std::string());
-    return agent_id == BBL_PRINTER_AGENT_ID ? BBL_CLOUD_PROVIDER : ORCA_CLOUD_PROVIDER;
+    if (agent_id == BBL_PRINTER_AGENT_ID) return BBL_CLOUD_PROVIDER;
+    if (agent_id == FLASHFORGE_CLOUD_PRINTER_AGENT_ID) return FLASHFORGE_CLOUD_PROVIDER;
+    if (agent_id == SNAPMAKER_CLOUD_PRINTER_AGENT_ID) return SNAPMAKER_CLOUD_PROVIDER;
+    return ORCA_CLOUD_PROVIDER;
 }
 
 
@@ -5667,6 +5674,111 @@ int GUI_App::request_user_unbind(std::string dev_id, const std::string& provider
     return result;
 }
 
+#ifdef __linux__
+// Vendor cloud login runs in its own Bambu-style floating window (like ZUserLogin), never
+// embedded into the home webview. The pane keeps ownership of the vendor session.
+// Kept at file scope so the home sidebar's sign-out command can reach the live pane.
+static wxDialog*    g_cloud_flash_dlg  = nullptr;
+static wxDialog*    g_cloud_snap_dlg   = nullptr;
+static ::FlashPane* g_cloud_flash_pane = nullptr;
+static ::SnapPane*  g_cloud_snap_pane  = nullptr;
+
+static void show_cloud_login_dialog(wxWindow* parent, const std::string& provider, bool devices, bool present = true)
+{
+    auto* cfg = wxGetApp().app_config;
+    if (!cfg || cfg->get_stealth_mode() || !cfg->has_cloud_provider(provider)) return;
+    const bool flash = provider == FLASHFORGE_CLOUD_PROVIDER;
+    // One dialog per provider, hidden instead of destroyed: the vendor web client it
+    // hosts is what keeps the vendor gateway/worker session alive between openings
+    // (the Snapmaker gateway stops itself when no web client is attached).
+    wxDialog*& slot = flash ? g_cloud_flash_dlg : g_cloud_snap_dlg;
+    if (slot) {
+        if (flash) {
+            if (g_cloud_flash_pane) { g_cloud_flash_pane->Resync(); g_cloud_flash_pane->Open(devices); }
+        } else if (g_cloud_snap_pane) {
+            g_cloud_snap_pane->Open(devices);
+        }
+        if (present) {
+            slot->Show();
+            slot->Raise();
+        }
+        return;
+    }
+    const auto dir = wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath();
+    auto* dlg = new wxDialog(parent, wxID_ANY,
+                             flash ? wxString::FromUTF8("闪铸云") : wxString::FromUTF8("快造云"),
+                             wxDefaultPosition, wxSize(1040, 780),
+                             wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
+#ifdef __linux__
+    if (flash) dlg->SetBackgroundColour(flash_ui::kPaneBg);
+#endif
+    auto* sizer = new wxBoxSizer(wxVERTICAL);
+    auto permitted = [provider] {
+        auto* c = wxGetApp().app_config;
+        return c && !c->get_stealth_mode() && c->has_cloud_provider(provider);
+    };
+    auto closed = [dlg] { dlg->Hide(); };
+    auto session = [flash, provider](bool signed_in) {
+        if (!WebViewPanel::if_built()) return;
+        if (!flash) {
+            if (signed_in) wxGetApp().get_login_info(provider);
+            else WebViewPanel::if_built()->RunScript("SetSnapmakerLoginInfo(false)");
+            return;
+        }
+        // Flashforge login state carries the account nickname/avatar pushed by
+        // FlashPane; only the bare signed-out state is emitted here.
+        if (!signed_in) WebViewPanel::if_built()->RunScript("SetFlashforgeLoginInfo(false)");
+    };
+    if (flash) {
+        const auto lib = wxFileName::GetHomeDir() + "/AppImages/flash-studio-1.7.9/bin/libFlashNetwork.so";
+        const auto dat = wxFileName::GetHomeDir() + "/AppImages/flash-studio-1.7.9/resources/data/FLASHNETWORK9.DAT";
+        auto user = [](const std::string& name, const std::string& avatar, const std::string& account) {
+            auto* h = WebViewPanel::if_built();
+            if (!h) return;
+            auto q = [](const std::string& s) { return nlohmann::json(s).dump(); };
+            const std::string js = "SetFlashforgeLoginInfo(true, " + q(avatar) + ", " + q(name) + ", " + q(account) + ")";
+            h->RunScript(wxString::FromUTF8(js.c_str()));
+        };
+        g_cloud_flash_pane = new ::FlashPane(dlg, dir + "/../multicloud/flash-cloud", lib, dat, wxString::FromUTF8(wxGetApp().app_config->config_path().c_str()), permitted, closed, session, user);
+        sizer->Add(g_cloud_flash_pane, 1, wxEXPAND);
+    } else {
+        const auto script = dir + "/../multicloud/cloud_panel.py";
+        g_cloud_snap_pane = new ::SnapPane(dlg, script, wxString::FromUTF8(cfg->config_path().c_str()),
+                                   permitted, closed, session);
+        sizer->Add(g_cloud_snap_pane, 1, wxEXPAND);
+    }
+    dlg->SetSizer(sizer);
+    dlg->Bind(wxEVT_CLOSE_WINDOW, [dlg, provider](wxCloseEvent& e) {
+        // Hide, don't destroy: keep the vendor session (gateway child + web client) alive.
+        e.Veto();
+        dlg->Hide();
+        if (provider == SNAPMAKER_CLOUD_PROVIDER)
+            wxTheApp->CallAfter([provider] { wxGetApp().get_login_info(provider); });
+    });
+    slot = dlg;
+    if (present) dlg->Show();
+    if (flash) g_cloud_flash_pane->Open(devices); else g_cloud_snap_pane->Open(devices);
+}
+
+// Start both vendor sessions in the background as soon as the home sidebar is ready,
+// so a remembered account is signed in (avatar + name, like Bambu's cloud) before the
+// user clicks anything, and so the status survives the app being closed and reopened.
+static void warm_up_cloud_sessions(wxWindow* parent)
+{
+    static bool started = false;
+    if (started) return;
+    started = true;
+    auto* cfg = wxGetApp().app_config;
+    if (!cfg || cfg->get_stealth_mode()) return;
+    if (cfg->has_cloud_provider(FLASHFORGE_CLOUD_PROVIDER))
+        show_cloud_login_dialog(parent, FLASHFORGE_CLOUD_PROVIDER, false, false);
+    if (cfg->has_cloud_provider(SNAPMAKER_CLOUD_PROVIDER))
+        show_cloud_login_dialog(parent, SNAPMAKER_CLOUD_PROVIDER, false, false);
+}
+#endif
+
+// MultiCloud provider device workspace: vendor devices remain separate from Bambu MachineObjects.
+// The unified device-page adapter is deliberately not a fake MachineObject.
 std::string GUI_App::handle_web_request(std::string cmd)
 {
     try {
@@ -5681,29 +5793,80 @@ std::string GUI_App::handle_web_request(std::string cmd)
         boost::optional<std::string> command = root.get_optional<std::string>("command");
         if (command.has_value()) {
             std::string command_str = command.value();
-            if (command_str == "multicloud_snap_devices" || command_str == "multicloud_snap_account") {
+            if (command_str == "multicloud_snap_devices" || command_str == "multicloud_snap_account" ||
+                command_str == "homepage_snapmaker_login_or_register") {
                 CallAfter([this, devices = command_str == "multicloud_snap_devices"] {
-                    if (app_config->get_stealth_mode() || !app_config->has_cloud_provider("snapmaker")) return;
+                    if (app_config->get_stealth_mode() || !app_config->has_cloud_provider(SNAPMAKER_CLOUD_PROVIDER)) return;
 #ifdef __linux__
-                    if (auto* home = WebViewPanel::if_built()) {
-                        home->open_snap(devices);
-                        return;
-                    }
-#endif
+                    show_cloud_login_dialog(mainframe, SNAPMAKER_CLOUD_PROVIDER, devices);
+#else
                     wxMessageBox(_L("Cloud panel unavailable"), "MultiCloud", wxOK | wxICON_INFORMATION, mainframe);
+#endif
                 });
                 return "";
             }
             if (command_str == "multicloud_flash_devices" || command_str == "multicloud_flash_account") {
                 CallAfter([this, devices = command_str == "multicloud_flash_devices"] {
-                    if (app_config->get_stealth_mode() || !app_config->has_cloud_provider("flashforge")) return;
+                    if (app_config->get_stealth_mode() || !app_config->has_cloud_provider(FLASHFORGE_CLOUD_PROVIDER)) return;
 #ifdef __linux__
-                    if (auto* home = WebViewPanel::if_built()) {
-                        home->open_flash(devices);
-                        return;
-                    }
-#endif
+                    show_cloud_login_dialog(mainframe, FLASHFORGE_CLOUD_PROVIDER, devices);
+#else
                     wxMessageBox(_L("Cloud panel unavailable"), "MultiCloud", wxOK | wxICON_INFORMATION, mainframe);
+#endif
+                });
+                return "";
+            }
+            if (command_str == "multicloud_flash_logout") {
+                CallAfter([] {
+                    if (WebViewPanel* home = WebViewPanel::if_built()) {
+#ifdef __linux__
+                        // The floating login dialog owns a session-carrying worker: let it
+                        // revoke the session (and remove the persisted file) when it exists.
+                        if (g_cloud_flash_pane) { g_cloud_flash_pane->Logout(); return; }
+                        if (home->flash_logout()) return;
+#endif
+                        // No live pane this run: just drop the persisted session.
+                        const wxString cfg = wxString::FromUTF8(wxGetApp().app_config->config_path());
+                        wxRemoveFile(wxFileName(cfg).GetPath() + wxFILE_SEP_PATH + "flashforge_session.json");
+                        home->RunScript("SetFlashforgeLoginInfo(false)");
+#ifdef __linux__
+                        if (g_cloud_flash_dlg) g_cloud_flash_dlg->Hide();
+#endif
+                    }
+                });
+                return "";
+            }
+            if (command_str == "multicloud_snap_logout") {
+                CallAfter([] {
+                    if (WebViewPanel* home = WebViewPanel::if_built()) {
+#ifdef __linux__
+                        if (g_cloud_snap_pane) { g_cloud_snap_pane->Logout(); return; }
+                        if (home->snap_logout()) return;
+#endif
+                        const wxString cfg = wxString::FromUTF8(wxGetApp().app_config->config_path());
+                        const wxString state = wxFileName(cfg).GetPath() + wxFILE_SEP_PATH + "snapmaker_gateway.json";
+                        if (wxFileExists(state)) {
+                            // Best effort: revoke on the loopback gateway recorded in the state file.
+                            wxString base;
+                            {
+                                std::ifstream in(std::string(state.ToUTF8()));
+                                if (in) {
+                                    nlohmann::json j = nlohmann::json::parse(in, nullptr, false);
+                                    if (!j.is_discarded() && j.is_object() && j.contains("base_url") && j["base_url"].is_string())
+                                        base = wxString::FromUTF8(j["base_url"].get<std::string>());
+                                }
+                            }
+                            while (base.EndsWith("/")) base.RemoveLast();
+                            const wxString port = base.StartsWith("http://127.0.0.1:") ? base.Mid(17) : wxString();
+                            if (!port.empty() && port.IsNumber())
+                                wxExecute("curl -s --max-time 4 -X POST " + base + "/api/logout", wxEXEC_SYNC | wxEXEC_HIDE_CONSOLE);
+                            wxRemoveFile(state);
+                        }
+                        home->RunScript("SetSnapmakerLoginInfo(false)");
+#ifdef __linux__
+                        if (g_cloud_snap_dlg) g_cloud_snap_dlg->Hide();
+#endif
+                    }
                 });
                 return "";
             }
@@ -5768,7 +5931,14 @@ std::string GUI_App::handle_web_request(std::string cmd)
             }
             else if (command_str.compare("get_login_info") == 0) {
                 CallAfter([this] {
+#ifdef __linux__
+                        warm_up_cloud_sessions(mainframe);
+#endif
                         get_login_info();
+                        // Snapmaker and Flashforge keep their own sessions; push their state to
+                        // the sidebar too so the signed-in rows survive an app restart.
+                        get_login_info(SNAPMAKER_CLOUD_PROVIDER);
+                        get_login_info(FLASHFORGE_CLOUD_PROVIDER);
                     });
             }
             else if (command_str.compare("homepage_login_or_register") == 0) {

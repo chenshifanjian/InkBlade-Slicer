@@ -381,20 +381,35 @@ SelectMachinePopup::SelectMachinePopup(wxWindow *parent)
     auto own_title        = create_title_panel(_L("My Device"));
     m_sizer_my_devices    = new wxBoxSizer(wxVERTICAL);
     m_sizer_cloud_devices = new wxBoxSizer(wxVERTICAL);
+    m_sizer_flash_devices = new wxBoxSizer(wxVERTICAL);
     auto other_title      = create_title_panel(_L("Other Device"));
     m_sizer_other_devices = new wxBoxSizer(wxVERTICAL);
+    auto bambu_header     = create_group_header(wxString::FromUTF8("拓竹云"), &m_bambu_arrow, 0);
+    auto snap_header      = create_group_header(wxString::FromUTF8("快造云"), &m_snap_arrow, 1);
+    auto flash_header     = create_group_header(wxString::FromUTF8("闪铸云"), &m_flash_arrow, 2);
 
 
     m_panel_ping_code = new PinCodePanel(m_scrolledWindow, 0, wxID_ANY, wxDefaultPosition, SELECT_MACHINE_ITEM_SIZE);
     m_panel_direct_connection = new PinCodePanel(m_scrolledWindow, 1, wxID_ANY, wxDefaultPosition, SELECT_MACHINE_ITEM_SIZE);
 
     m_sizxer_scrolledWindow->Add(own_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
+    m_sizxer_scrolledWindow->Add(bambu_header, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_sizer_my_devices, 0, wxEXPAND, 0);
+    m_sizxer_scrolledWindow->Add(snap_header, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_sizer_cloud_devices, 0, wxEXPAND, 0);
+    m_sizxer_scrolledWindow->Add(flash_header, 0, wxEXPAND, 0);
+    m_sizxer_scrolledWindow->Add(m_sizer_flash_devices, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_panel_ping_code, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_panel_direct_connection, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(other_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
     m_sizxer_scrolledWindow->Add(m_sizer_other_devices, 0, wxEXPAND, 0);
+
+    m_bambu_arrow->SetLabel("▸");
+    m_snap_arrow->SetLabel("▸");
+    m_flash_arrow->SetLabel("▸");
+    m_sizer_my_devices->Show(false);
+    m_sizer_cloud_devices->Show(false);
+    m_sizer_flash_devices->Show(false);
 
     m_sizer_main->Add(m_scrolledWindow, 0, wxALL | wxEXPAND, FromDIP(2));
 
@@ -498,6 +513,40 @@ bool SelectMachinePopup::Show(bool show) {
         }
     }
     return PopupWindow::Show(show);
+}
+
+wxWindow *SelectMachinePopup::create_group_header(const wxString& text, wxStaticText** arrow, int group)
+{
+    auto* panel = new wxWindow(m_scrolledWindow, wxID_ANY, wxDefaultPosition, wxSize(-1, FromDIP(28)), wxTAB_TRAVERSAL);
+    panel->SetBackgroundColour(*wxWHITE);
+    auto* sizer = new wxBoxSizer(wxHORIZONTAL);
+    *arrow = new wxStaticText(panel, wxID_ANY, "▸");
+    (*arrow)->SetForegroundColour(StateColor::darkModeColorFor(SELECT_MACHINE_GREY600));
+    auto* label = new wxStaticText(panel, wxID_ANY, text);
+    label->SetFont(Label::Body_13);
+    label->SetForegroundColour(StateColor::darkModeColorFor(SELECT_MACHINE_GREY900));
+    sizer->AddSpacer(FromDIP(15));
+    sizer->Add(*arrow, 0, wxALIGN_CENTER_VERTICAL);
+    sizer->Add(label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
+    panel->SetSizer(sizer);
+    auto handler = [this, group](wxMouseEvent&) { toggle_group(group); };
+    panel->Bind(wxEVT_LEFT_DOWN, handler);
+    label->Bind(wxEVT_LEFT_DOWN, handler);
+    (*arrow)->Bind(wxEVT_LEFT_DOWN, handler);
+    return panel;
+}
+
+void SelectMachinePopup::toggle_group(int group)
+{
+    wxBoxSizer* sizer = group == 0 ? m_sizer_my_devices : (group == 1 ? m_sizer_cloud_devices : m_sizer_flash_devices);
+    bool* open = group == 0 ? &m_bambu_open : (group == 1 ? &m_snap_open : &m_flash_open);
+    wxStaticText* arrow = group == 0 ? m_bambu_arrow : (group == 1 ? m_snap_arrow : m_flash_arrow);
+    if (!sizer || !arrow) return;
+    *open = !*open;
+    sizer->Show(*open);
+    arrow->SetLabel(*open ? "▾" : "▸");
+    m_scrolledWindow->Layout();
+    m_scrolledWindow->Fit();
 }
 
 wxWindow *SelectMachinePopup::create_title_panel(wxString text)
@@ -762,8 +811,9 @@ private:
 
 void SelectMachinePopup::update_cloud_devices()
 {
-    if (!m_sizer_cloud_devices) return;
+    if (!m_sizer_cloud_devices || !m_sizer_flash_devices) return;
     m_sizer_cloud_devices->Clear(true);
+    m_sizer_flash_devices->Clear(true);
 
     static std::map<std::string, std::string> aliases;
     static bool aliases_loaded = false;
@@ -797,6 +847,7 @@ void SelectMachinePopup::update_cloud_devices()
             if (j.is_discarded() || !j.is_object()) continue;
             auto it = j.find("devices");
             if (it == j.end() || !it->is_array()) continue;
+            auto* target = provider == "flashforge" ? m_sizer_flash_devices : m_sizer_cloud_devices;
             for (const auto& d : *it) {
                 if (!d.is_object()) continue;
                 const std::string id    = d.value("dev_id", d.value("dev_name", std::string()));
@@ -843,11 +894,12 @@ void SelectMachinePopup::update_cloud_devices()
                     }
                     wxGetApp().handle_web_request("{\"command\":\"multicloud_flash_devices\"}");
                 };
-                m_sizer_cloud_devices->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
+                target->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
             }
         }
     }
     m_sizer_cloud_devices->Layout();
+    m_sizer_flash_devices->Layout();
     if (m_scrolledWindow) m_scrolledWindow->Fit();
 }
 

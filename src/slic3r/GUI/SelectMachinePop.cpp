@@ -685,7 +685,7 @@ public:
         Bind(wxEVT_PAINT, &CloudDevicePanel::on_paint, this);
         Bind(wxEVT_ENTER_WINDOW, &CloudDevicePanel::on_enter, this);
         Bind(wxEVT_LEAVE_WINDOW, &CloudDevicePanel::on_leave, this);
-        Bind(wxEVT_LEFT_UP, &CloudDevicePanel::on_click, this);
+        Bind(wxEVT_LEFT_DOWN, &CloudDevicePanel::on_click, this);
     }
 
     void set_data(const std::string& name, const std::string& model, const std::string& plugin, bool online)
@@ -819,12 +819,14 @@ void SelectMachinePopup::update_cloud_devices()
                     save_aliases();
                 };
                 row->on_logout = [provider]() {
-                    wxGetApp().handle_web_request(provider == "flashforge" ? "multicloud_flash_logout"
-                                                                           : "multicloud_snap_logout");
+                    wxGetApp().handle_web_request(provider == "flashforge"
+                        ? "{\"command\":\"multicloud_flash_logout\"}"
+                        : "{\"command\":\"multicloud_snap_logout\"}");
                 };
                 row->on_open = [provider]() {
-                    wxGetApp().handle_web_request(provider == "flashforge" ? "multicloud_flash_devices"
-                                                                           : "multicloud_snap_devices");
+                    wxGetApp().handle_web_request(provider == "flashforge"
+                        ? "{\"command\":\"multicloud_flash_devices\"}"
+                        : "{\"command\":\"multicloud_snap_devices\"}");
                 };
                 m_sizer_cloud_devices->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
             }

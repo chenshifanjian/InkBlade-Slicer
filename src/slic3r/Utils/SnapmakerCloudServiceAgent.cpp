@@ -343,6 +343,43 @@ int SnapmakerCloudServiceAgent::get_user_print_info(unsigned int* http_code, std
         return -1;
     }
 
+    // /api/cache/all only carries the currently selected device. The gateway also
+    // exposes every bound device on /api/devices; merge those so a U1 that is not
+    // selected still appears in the device dropdown.
+    std::string list_body; unsigned list_status = 0;
+    if (http_get(s.base_url + "/api/devices", list_body, list_status)) {
+        try {
+            auto list = nlohmann::json::parse(list_body);
+            auto arr = list.find("devices");
+            if (arr != list.end() && arr->is_array()) {
+                for (const auto& d : *arr) {
+                    if (!d.is_object()) continue;
+                    const std::string sn = get_string(d, "sn");
+                    if (sn.empty()) continue;
+                    bool exists = false;
+                    for (const auto& item : devices) {
+                        if (item.is_object() && item.value("dev_id", std::string()) == sn) { exists = true; break; }
+                    }
+                    if (exists) continue;
+                    const std::string name = get_string(d, "name");
+                    const std::string type = get_string(d, "type");
+                    const bool online = d.value("online", 0) != 0 ||
+                                        get_string(d, "online_state") == "online";
+                    devices.push_back({
+                        {"dev_id", sn},
+                        {"dev_name", name.empty() ? "Snapmaker" : name},
+                        {"dev_online", online},
+                        {"dev_model_name", name.empty() ? type : name},
+                        {"dev_product_name", name.empty() ? type : name},
+                        {"task_status", online ? "idle" : "offline"},
+                    });
+                }
+            }
+        } catch (const std::exception& e) {
+            BOOST_LOG_TRIVIAL(warning) << "SnapmakerCloudServiceAgent: bad device list: " << e.what();
+        }
+    }
+
     nlohmann::json out;
     out["devices"] = devices;
     *http_body = out.dump();

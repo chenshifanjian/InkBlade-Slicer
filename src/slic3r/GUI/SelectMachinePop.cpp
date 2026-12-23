@@ -2,6 +2,7 @@
 #include "I18N.hpp"
 #include <nlohmann/json.hpp>
 #include <fstream>
+#include <functional>
 #include <map>
 #include <wx/stdpaths.h>
 #include <wx/textdlg.h>
@@ -663,6 +664,100 @@ void SelectMachinePopup::update_other_devices()
     BOOST_LOG_TRIVIAL(trace) << "SelectMachinePopup update_other_devices end";
 }
 
+namespace {
+
+class CloudDevicePanel : public wxPanel
+{
+public:
+    CloudDevicePanel(wxWindow* parent, const std::string& provider)
+        : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(190), FromDIP(42)), wxTAB_TRAVERSAL),
+          provider_(provider)
+    {
+        SetBackgroundColour(StateColor::darkModeColorFor(*wxWHITE));
+        SetMinSize(wxSize(FromDIP(190), FromDIP(42)));
+        SetMaxSize(wxSize(FromDIP(190), FromDIP(42)));
+        m_edit_img     = ScalableBitmap(this, "edit_button", 18);
+        m_logout_img   = ScalableBitmap(this, "unbind", 18);
+        m_status_idle  = ScalableBitmap(this, "printer_status_idle", 12);
+        m_status_off   = ScalableBitmap(this, "printer_status_offline", 12);
+        Bind(wxEVT_PAINT, &CloudDevicePanel::on_paint, this);
+        Bind(wxEVT_ENTER_WINDOW, &CloudDevicePanel::on_enter, this);
+        Bind(wxEVT_LEAVE_WINDOW, &CloudDevicePanel::on_leave, this);
+        Bind(wxEVT_LEFT_UP, &CloudDevicePanel::on_click, this);
+    }
+
+    void set_data(const std::string& name, const std::string& model, const std::string& plugin, bool online)
+    {
+        name_ = wxString::FromUTF8(name.c_str());
+        model_ = wxString::FromUTF8(model.c_str());
+        plugin_ = wxString::FromUTF8(plugin.c_str());
+        online_ = online;
+        Refresh();
+    }
+
+    wxString GetLabel() const { return name_; }
+
+    std::function<void()> on_edit;
+    std::function<void()> on_logout;
+    std::function<void()> on_open;
+
+private:
+    void on_paint(wxPaintEvent&) { wxPaintDC dc(this); do_render(dc); }
+    void on_enter(wxMouseEvent&) { hover_ = true; Refresh(); }
+    void on_leave(wxMouseEvent&) { hover_ = false; Refresh(); }
+    void on_click(wxMouseEvent& e)
+    {
+        const int edit_x = GetSize().x - FromDIP(18) * 2 - FromDIP(12);
+        const int logout_x = GetSize().x - FromDIP(18) - FromDIP(6);
+        if (hover_ && e.GetX() >= edit_x) { if (on_edit) on_edit(); return; }
+        if (hover_ && e.GetX() >= logout_x) { if (on_logout) on_logout(); return; }
+        if (on_open) on_open();
+    }
+    void do_render(wxDC& dc)
+    {
+        const wxSize s = GetSize();
+        dc.SetPen(*wxTRANSPARENT_PEN);
+        auto status = online_ ? m_status_idle : m_status_off;
+        dc.DrawBitmap(status.bmp(), wxPoint(FromDIP(10), (s.y - status.GetBmpSize().y) / 2));
+        int left = FromDIP(10) + status.GetBmpSize().x + FromDIP(8);
+        int right = s.x - FromDIP(14);
+        if (hover_) right -= FromDIP(18) * 2 + FromDIP(12);
+        dc.SetFont(Label::Body_13);
+        dc.SetBackgroundMode(wxTRANSPARENT);
+        dc.SetTextForeground(StateColor::darkModeColorFor(SELECT_MACHINE_GREY900));
+        wxString name = name_;
+        auto ext = dc.GetTextExtent(name);
+        if (ext.x > right - left) {
+            const int limit = right - left - dc.GetTextExtent("...").x - FromDIP(4);
+            for (size_t i = 1; i < name.length(); ++i) {
+                if (dc.GetTextExtent(name.substr(0, i)).x >= limit) {
+                    name = name.substr(0, i) + "...";
+                    break;
+                }
+            }
+        }
+        dc.DrawText(name, wxPoint(left, FromDIP(4)));
+        dc.SetFont(Label::Body_10);
+        dc.SetTextForeground(StateColor::darkModeColorFor(SELECT_MACHINE_GREY600));
+        wxString sub = model_.empty() ? plugin_ : (model_ + " · " + plugin_);
+        dc.DrawText(sub, wxPoint(left, FromDIP(22)));
+        if (hover_) {
+            dc.SetPen(SELECT_MACHINE_BRAND);
+            dc.SetBrush(*wxTRANSPARENT_BRUSH);
+            dc.DrawRectangle(0, 0, s.x, s.y);
+            dc.DrawBitmap(m_logout_img.bmp(), wxPoint(s.x - FromDIP(18) - FromDIP(6), (s.y - m_logout_img.GetBmpSize().y) / 2));
+            dc.DrawBitmap(m_edit_img.bmp(), wxPoint(s.x - FromDIP(18) * 2 - FromDIP(12), (s.y - m_edit_img.GetBmpSize().y) / 2));
+        }
+    }
+
+    std::string provider_;
+    wxString name_, model_, plugin_;
+    bool online_{true}, hover_{false};
+    ScalableBitmap m_edit_img, m_logout_img, m_status_idle, m_status_off;
+};
+
+} // namespace
+
 void SelectMachinePopup::update_cloud_devices()
 {
     if (!m_sizer_cloud_devices) return;
@@ -708,48 +803,27 @@ void SelectMachinePopup::update_cloud_devices()
                 const std::string key   = provider + ":" + id;
                 const std::string alias = aliases.count(key) ? aliases[key] : std::string();
 
-                auto* row = new wxPanel(m_scrolledWindow, wxID_ANY);
-                row->SetBackgroundColour(*wxWHITE);
-                auto* rs = new wxBoxSizer(wxHORIZONTAL);
-                auto* vs = new wxBoxSizer(wxVERTICAL);
-                auto* name_text = new wxStaticText(row, wxID_ANY,
-                    wxString::FromUTF8((alias.empty() ? name : alias).c_str()));
-                name_text->SetFont(name_text->GetFont().Bold());
-                vs->Add(name_text, 0);
-                wxString meta = wxString::FromUTF8(model.empty() ? provider.c_str() : model.c_str());
-                if (!online) meta << "  [" << _L("Offline") << "]";
-                vs->Add(new wxStaticText(row, wxID_ANY, meta), 0, wxTOP, FromDIP(2));
-                vs->Add(new wxStaticText(row, wxID_ANY,
-                    provider == "flashforge" ? wxString::FromUTF8("闪铸云插件 · FlashNetwork SDK 3.4.0")
-                                             : wxString::FromUTF8("快造云插件 · Gateway 官方设备页")),
-                    0, wxTOP, FromDIP(2));
-                rs->Add(vs, 1, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(12));
-
-                auto* rename = new wxButton(row, wxID_ANY, _L("Rename"),
-                                            wxDefaultPosition, wxSize(FromDIP(78), FromDIP(28)), wxBORDER_NONE);
-                rename->SetToolTip(_L("Change local display name only"));
-                rename->Bind(wxEVT_BUTTON, [row, name_text, key, name, save_aliases](wxCommandEvent&) {
-                    wxTextEntryDialog dlg(row, _L("Device name"), _L("Rename"), name_text->GetLabel());
+                auto* row = new CloudDevicePanel(m_scrolledWindow, provider);
+                const std::string plugin = provider == "flashforge" ? "闪铸云插件" : "快造云插件";
+                row->set_data(alias.empty() ? name : alias, model, plugin, online);
+                row->on_edit = [row, model, plugin, online, key, save_aliases]() {
+                    wxTextEntryDialog dlg(row, _L("Device name"), _L("Rename"), row->GetLabel());
                     if (dlg.ShowModal() != wxID_OK) return;
                     const wxString value = dlg.GetValue();
                     if (value.empty()) return;
-                    name_text->SetLabel(value);
+                    row->set_data(value.ToUTF8().data(), model, plugin, online);
                     aliases[key] = value.ToUTF8().data();
                     save_aliases();
-                    row->Layout();
-                });
-                rs->Add(rename, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(6));
-
-                auto* logout = new wxButton(row, wxID_ANY, _L("Logout"),
-                                            wxDefaultPosition, wxSize(FromDIP(64), FromDIP(28)), wxBORDER_NONE);
-                logout->Bind(wxEVT_BUTTON, [provider](wxCommandEvent&) {
+                };
+                row->on_logout = [provider]() {
                     wxGetApp().handle_web_request(provider == "flashforge" ? "multicloud_flash_logout"
                                                                            : "multicloud_snap_logout");
-                });
-                rs->Add(logout, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, FromDIP(10));
-
-                row->SetSizer(rs);
-                m_sizer_cloud_devices->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
+                };
+                row->on_open = [provider]() {
+                    wxGetApp().handle_web_request(provider == "flashforge" ? "multicloud_flash_devices"
+                                                                           : "multicloud_snap_devices");
+                };
+                m_sizer_cloud_devices->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
             }
         }
     }

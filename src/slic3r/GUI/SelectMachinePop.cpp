@@ -824,23 +824,24 @@ void SelectMachinePopup::update_cloud_devices()
                         : "{\"command\":\"multicloud_snap_logout\"}");
                 };
                 row->on_open = [this, provider]() {
-                    wxString cloud_url;
                     if (provider == "snapmaker") {
-                        const wxString state_path = wxStandardPaths::Get().GetUserConfigDir() + "/OrcaSlicer-MultiCloud/snapmaker_gateway.json";
+                        wxString base;
+                        const wxString state_path = wxFileName::GetHomeDir() + "/.config/OrcaSlicer-MultiCloud/snapmaker_gateway.json";
                         std::ifstream in(state_path.ToUTF8().data());
                         if (in) {
                             auto j = nlohmann::json::parse(in, nullptr, false);
-                            if (!j.is_discarded() && j.is_object() && j.contains("device_url") && j["device_url"].is_string())
-                                cloud_url = wxString::FromUTF8(j["device_url"].get<std::string>().c_str());
+                            if (!j.is_discarded() && j.is_object() && j.contains("base_url") && j["base_url"].is_string())
+                                base = wxString::FromUTF8(j["base_url"].get<std::string>().c_str());
                         }
-                    }
-                    if (!cloud_url.empty() && on_cloud_open) {
-                        on_cloud_open(cloud_url);
+                        while (base.EndsWith("/")) base.RemoveLast();
+                        if (!base.empty() && on_cloud_open) {
+                            on_cloud_open(base + "/web/flutter_web/device_control?locale=zh-CN&dark_model=1");
+                            return;
+                        }
+                        // Never fall back to the standalone white dialog for Snapmaker.
                         return;
                     }
-                    wxGetApp().handle_web_request(provider == "flashforge"
-                        ? "{\"command\":\"multicloud_flash_devices\"}"
-                        : "{\"command\":\"multicloud_snap_devices\"}");
+                    wxGetApp().handle_web_request("{\"command\":\"multicloud_flash_devices\"}");
                 };
                 m_sizer_cloud_devices->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
             }

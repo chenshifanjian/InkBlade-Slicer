@@ -1,7 +1,7 @@
 #include "WebViewDialog.hpp"
 #ifdef __linux__
-#include "SnapPane.hpp"
-#include "FlashPane.hpp"
+#include "slic3r/Cloud/Providers/Snapmaker/UI/SnapPane.hpp"
+#include "slic3r/Cloud/Providers/Flashforge/UI/FlashPane.hpp"
 #include <wx/stdpaths.h>
 #endif
 

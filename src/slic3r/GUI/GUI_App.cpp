@@ -20,8 +20,8 @@
 #include "WebUserLoginDialog.hpp"
 #include "WebViewDialog.hpp"
 #ifdef __linux__
-#include "SnapPane.hpp"
-#include "FlashPane.hpp"
+#include "slic3r/Cloud/Providers/Snapmaker/UI/SnapPane.hpp"
+#include "slic3r/Cloud/Providers/Flashforge/UI/FlashPane.hpp"
 #endif
 #include "slic3r/Utils/BBLCloudServiceAgent.hpp"
 #include "slic3r/Utils/CloudDeleteQueue.hpp"

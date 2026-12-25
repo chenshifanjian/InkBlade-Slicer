@@ -13,7 +13,7 @@
 #include <wx/webview.h>
 #include <wx/app.h>
 #include <functional>
-#include "GUI_App.hpp"
+#include "slic3r/GUI/GUI_App.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
 
 // Local Gateway owns its account. Do not install Orca's script-message bridge here.

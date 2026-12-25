@@ -164,6 +164,7 @@ int embedded_flashforge_main(int argc, char **argv) {
     // The wrapper constructor initializes once and its destructor uninitializes.
     fnet_token_data_t *session = nullptr;
     std::time_t expires_at = 0;
+    std::time_t last_refresh = 0;
     std::string u_name, u_avatar, u_uid;
     json u_devices=json::array();
     gchar *uuid=g_uuid_string_random();
@@ -249,7 +250,7 @@ int embedded_flashforge_main(int argc, char **argv) {
         int rc=sdk.refreshToken(session->refreshToken,"zh",&tok,&msg,12000);
         if(msg)sdk.freeString(msg);
         if(rc || !tok || !tok->accessToken){if(tok)sdk.freeToken(tok);return false;}
-        set_session(tok); profile(); public_profile(); save_session(); return true;
+        set_session(tok); profile(); public_profile(); save_session(); last_refresh=std::time(nullptr); return true;
     };
     auto clear_session=[&](){
         if(session){sdk.freeToken(session);session=nullptr;}
@@ -304,7 +305,10 @@ int embedded_flashforge_main(int argc, char **argv) {
         };
         fnet_wan_dev_info_t* ds=nullptr;int count=0;
         int rc=fetch(&ds,&count);
-        if(rc==FNET_UNAUTHORIZED && refresh_session()){ if(ds){sdk.freeWanDevList(ds,count);ds=nullptr;count=0;} rc=fetch(&ds,&count); }
+        if(rc!=0 && now-last_refresh>60 && refresh_session()){
+            if(ds){sdk.freeWanDevList(ds,count);ds=nullptr;count=0;}
+            rc=fetch(&ds,&count);
+        }
         reply["ok"]=rc==0 && count>=0 && count<=1000 && (!count || ds);
         reply["devices"]=json::array();
         if(reply["ok"]==true){
@@ -315,7 +319,17 @@ int embedded_flashforge_main(int argc, char **argv) {
             }
             save_session();
             reply["message"]="设备列表已更新";
-        }else reply["message"]="设备列表不可用，代码 "+std::to_string(rc);
+        } else if(!u_devices.empty()) {
+            // Vendor sometimes returns 2001 even though the account is valid and
+            // the cached list is still the best available view. Keep showing it.
+            reply["ok"]=true;
+            reply["stale"]=true;
+            for(const auto& d:u_devices){
+                std::string status=d.value("task_status",std::string("offline"));
+                reply["devices"].push_back({{"name",d.value("dev_name",std::string())},{"model",d.value("dev_model_name",std::string())},{"status",status}});
+            }
+            reply["message"]="云端设备列表暂不可用，显示缓存设备";
+        } else reply["message"]="设备列表不可用，代码 "+std::to_string(rc);
         if(ds)sdk.freeWanDevList(ds,count);
     };
     emit({{"event","ready"},{"ok",true}});

@@ -842,6 +842,7 @@ void SelectMachinePopup::update_cloud_devices()
         const auto devices = module->list_devices(*agent);
         auto* target = m_provider_sizers.count(module->id()) ? m_provider_sizers[module->id()] : nullptr;
         if (!target) continue;
+        bool added = false;
         for (const auto& d : devices) {
             const std::string key   = module->id() + ":" + d.id;
             const std::string alias = aliases.count(key) ? aliases[key] : std::string();
@@ -874,6 +875,14 @@ void SelectMachinePopup::update_cloud_devices()
                     wxGetApp().handle_web_request(cmd);
             };
             target->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
+            added = true;
+        }
+        if (added && module->id() != "bbl") {
+            m_provider_open[module->id()] = true;
+            target->Show(true);
+            auto arrow_it = m_provider_arrows.find(module->id());
+            if (arrow_it != m_provider_arrows.end())
+                arrow_it->second->SetLabel("▾");
         }
     }
     for (auto& [id, sizer] : m_provider_sizers)

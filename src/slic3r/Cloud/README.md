@@ -15,8 +15,12 @@ src/slic3r/Cloud/
 │   └── CloudModuleRegistry.cpp  # 唯一注册点
 └── Providers/
     ├── Bambu/BambuCloudModule.hpp
-    ├── Flashforge/FlashforgeCloudModule.hpp
-    └── Snapmaker/SnapmakerCloudModule.hpp
+    ├── Flashforge/
+    │   ├── FlashforgeCloudModule.hpp
+    │   └── UI/FlashPane.hpp
+    └── Snapmaker/
+        ├── SnapmakerCloudModule.hpp
+        └── UI/SnapPane.hpp
 ```
 
 依赖方向：
@@ -59,6 +63,7 @@ NetworkAgent / 厂商 worker
 ## 当前边界（未完成的迁移）
 
 - 仍是单个 `libslic3r_gui` 静态库，尚未拆成 `orca_cloud_core` + 各 provider 静态库。
+- 登录面板已迁入各 provider 的 `UI/`，但 `GUI_App` / `WebViewDialog` 仍直接 new 具体面板，尚未通过 UI 工厂完全解耦。
 - `multicloud/cloud_panel.py`、`probe.py`、`snap_pages.py` 还在共享目录，尚未按厂商分目录。
 - Bambu 设备仍来自 `MachineObject`，模块只声明分组；设备控制仍走原生 `NetworkAgent`。
 - 闪铸仍打开云面板弹窗，没有真正的控制页；`getWanDevList` 受 2001 影响。

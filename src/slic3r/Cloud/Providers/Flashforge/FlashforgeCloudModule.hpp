@@ -2,6 +2,8 @@
 #pragma once
 
 #include "slic3r/Cloud/Core/AgentBackedModule.hpp"
+#include <cstdlib>
+#include <fstream>
 
 namespace Slic3r::Cloud {
 
@@ -13,6 +15,19 @@ public:
     std::string login_command() const override { return "{\"command\":\"multicloud_flash_devices\"}"; }
     std::string logout_command() const override { return "{\"command\":\"multicloud_flash_logout\"}"; }
     std::string plugin_label() const override { return "闪铸云插件 · FlashNetwork SDK 3.4.0"; }
+
+    std::string open_url(const Device&) const override {
+        const char* home = std::getenv("HOME");
+        if (!home)
+            return {};
+        std::ifstream in(std::string(home) + "/.config/OrcaSlicer-MultiCloud/flash_control.json");
+        if (!in)
+            return {};
+        auto j = nlohmann::json::parse(in, nullptr, false);
+        if (j.is_discarded() || !j.is_object())
+            return {};
+        return j.value("url", std::string());
+    }
 };
 
 } // namespace Slic3r::Cloud

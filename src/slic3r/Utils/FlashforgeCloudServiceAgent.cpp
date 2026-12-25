@@ -4,6 +4,9 @@
 #include "nlohmann/json.hpp"
 
 #include <fstream>
+#include <wx/stdpaths.h>
+#include <wx/filename.h>
+#include <wx/utils.h>
 
 namespace Slic3r {
 
@@ -35,7 +38,20 @@ FlashforgeCloudServiceAgent::FlashforgeCloudServiceAgent(std::string log_dir) : 
 
 std::string FlashforgeCloudServiceAgent::get_id() const { return AGENT_ID; }
 
-int FlashforgeCloudServiceAgent::start() { return 0; }
+int FlashforgeCloudServiceAgent::start()
+{
+    static bool started = false;
+    if (started) return 0;
+    started = true;
+    const wxFileName exe(wxStandardPaths::Get().GetExecutablePath());
+    wxFileName script(exe.GetPath() + "/../multicloud/flash_control.py");
+    script.Normalize(wxPATH_NORM_DOTS);
+    if (script.FileExists()) {
+        const wxString cmd = wxString::Format("/usr/bin/python3 \"%s\" >/dev/null 2>&1", script.GetFullPath());
+        wxExecute(cmd, wxEXEC_ASYNC | wxEXEC_NOHIDE);
+    }
+    return 0;
+}
 
 int FlashforgeCloudServiceAgent::set_config_dir(std::string config_dir)
 {

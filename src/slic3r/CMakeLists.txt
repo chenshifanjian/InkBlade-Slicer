@@ -956,6 +956,7 @@ set(SLIC3R_GUI_SOURCES
     Utils/FlashforgeCloudPrinterAgent.cpp
     Utils/FlashforgeCloudPrinterAgent.hpp
     Utils/SnapmakerCloudServiceAgent.cpp
+    Cloud/Core/CloudModuleRegistry.cpp
     Utils/SnapmakerCloudServiceAgent.hpp
     Utils/SnapmakerCloudPrinterAgent.cpp
     Utils/SnapmakerCloudPrinterAgent.hpp

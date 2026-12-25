@@ -1,4 +1,5 @@
 #include "SelectMachinePop.hpp"
+#include "slic3r/Cloud/Core/CloudModuleRegistry.hpp"
 #include "I18N.hpp"
 #include <nlohmann/json.hpp>
 #include <fstream>
@@ -384,9 +385,9 @@ SelectMachinePopup::SelectMachinePopup(wxWindow *parent)
     m_sizer_flash_devices = new wxBoxSizer(wxVERTICAL);
     auto other_title      = create_title_panel(_L("Other Device"));
     m_sizer_other_devices = new wxBoxSizer(wxVERTICAL);
-    auto bambu_header     = create_group_header(wxString::FromUTF8("拓竹云"), &m_bambu_arrow, 0);
-    auto snap_header      = create_group_header(wxString::FromUTF8("快造云"), &m_snap_arrow, 1);
-    auto flash_header     = create_group_header(wxString::FromUTF8("闪铸云"), &m_flash_arrow, 2);
+    auto bambu_header     = create_group_header(wxString::FromUTF8(Cloud::find("bbl")->display_name().c_str()), &m_bambu_arrow, 0);
+    auto snap_header      = create_group_header(wxString::FromUTF8(Cloud::find("snapmaker")->display_name().c_str()), &m_snap_arrow, 1);
+    auto flash_header     = create_group_header(wxString::FromUTF8(Cloud::find("flashforge")->display_name().c_str()), &m_flash_arrow, 2);
 
 
     m_panel_ping_code = new PinCodePanel(m_scrolledWindow, 0, wxID_ANY, wxDefaultPosition, SELECT_MACHINE_ITEM_SIZE);
@@ -836,66 +837,45 @@ void SelectMachinePopup::update_cloud_devices()
     };
 
     auto* agent = wxGetApp().getAgent();
-    if (agent) {
-        for (const std::string provider : {std::string("flashforge"), std::string("snapmaker")}) {
-            unsigned    code = 0;
-            std::string body;
-            const int rc = agent->get_user_print_info(&code, &body, provider);
-            if (rc != 0 || body.empty())
-                continue;
-            auto j = nlohmann::json::parse(body, nullptr, false);
-            if (j.is_discarded() || !j.is_object()) continue;
-            auto it = j.find("devices");
-            if (it == j.end() || !it->is_array()) continue;
-            auto* target = provider == "flashforge" ? m_sizer_flash_devices : m_sizer_cloud_devices;
-            for (const auto& d : *it) {
-                if (!d.is_object()) continue;
-                const std::string id    = d.value("dev_id", d.value("dev_name", std::string()));
-                const std::string name  = d.value("dev_name", d.value("name", std::string("Cloud Device")));
-                const std::string model = d.value("dev_model_name", d.value("model", std::string()));
-                const bool        online = d.value("dev_online", true);
-                const std::string key   = provider + ":" + id;
-                const std::string alias = aliases.count(key) ? aliases[key] : std::string();
+    if (!agent)
+        return;
+    for (const auto& module : Cloud::modules()) {
+        if (module->is_bambu_group())
+            continue;
+        const auto devices = module->list_devices(*agent);
+        auto* target = module->id() == "flashforge" ? m_sizer_flash_devices : m_sizer_cloud_devices;
+        for (const auto& d : devices) {
+            const std::string key   = module->id() + ":" + d.id;
+            const std::string alias = aliases.count(key) ? aliases[key] : std::string();
+            const std::string plugin = module->plugin_label();
 
-                auto* row = new CloudDevicePanel(m_scrolledWindow, provider);
-                const std::string plugin = provider == "flashforge" ? "闪铸云插件" : "快造云插件";
-                row->set_data(alias.empty() ? name : alias, model, plugin, online);
-                row->on_edit = [row, model, plugin, online, key, save_aliases]() {
-                    wxTextEntryDialog dlg(row, _L("Device name"), _L("Rename"), row->GetLabel());
-                    if (dlg.ShowModal() != wxID_OK) return;
-                    const wxString value = dlg.GetValue();
-                    if (value.empty()) return;
-                    row->set_data(value.ToUTF8().data(), model, plugin, online);
-                    aliases[key] = value.ToUTF8().data();
-                    save_aliases();
-                };
-                row->on_logout = [provider]() {
-                    wxGetApp().handle_web_request(provider == "flashforge"
-                        ? "{\"command\":\"multicloud_flash_logout\"}"
-                        : "{\"command\":\"multicloud_snap_logout\"}");
-                };
-                row->on_open = [this, provider]() {
-                    if (provider == "snapmaker") {
-                        wxString base;
-                        const wxString state_path = wxFileName::GetHomeDir() + "/.config/OrcaSlicer-MultiCloud/snapmaker_gateway.json";
-                        std::ifstream in(state_path.ToUTF8().data());
-                        if (in) {
-                            auto j = nlohmann::json::parse(in, nullptr, false);
-                            if (!j.is_discarded() && j.is_object() && j.contains("base_url") && j["base_url"].is_string())
-                                base = wxString::FromUTF8(j["base_url"].get<std::string>().c_str());
-                        }
-                        while (base.EndsWith("/")) base.RemoveLast();
-                        if (!base.empty() && on_cloud_open) {
-                            on_cloud_open(base + "/web/flutter_web/device_control?locale=zh-CN&dark_model=1");
-                            return;
-                        }
-                        // Never fall back to the standalone white dialog for Snapmaker.
-                        return;
-                    }
-                    wxGetApp().handle_web_request("{\"command\":\"multicloud_flash_devices\"}");
-                };
-                target->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
-            }
+            auto* row = new CloudDevicePanel(m_scrolledWindow, module->id());
+            row->set_data(alias.empty() ? d.name : alias, d.model, plugin, d.online);
+            row->on_edit = [row, model = d.model, plugin, online = d.online, key, save_aliases]() {
+                wxTextEntryDialog dlg(row, _L("Device name"), _L("Rename"), row->GetLabel());
+                if (dlg.ShowModal() != wxID_OK) return;
+                const wxString value = dlg.GetValue();
+                if (value.empty()) return;
+                row->set_data(value.ToUTF8().data(), model, plugin, online);
+                aliases[key] = value.ToUTF8().data();
+                save_aliases();
+            };
+            row->on_logout = [module]() {
+                const std::string cmd = module->logout_command();
+                if (!cmd.empty())
+                    wxGetApp().handle_web_request(cmd);
+            };
+            row->on_open = [this, module, d]() {
+                const std::string url = module->open_url(d);
+                if (!url.empty() && on_cloud_open) {
+                    on_cloud_open(wxString::FromUTF8(url.c_str()));
+                    return;
+                }
+                const std::string cmd = module->login_command();
+                if (!cmd.empty())
+                    wxGetApp().handle_web_request(cmd);
+            };
+            target->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
         }
     }
     m_sizer_cloud_devices->Layout();

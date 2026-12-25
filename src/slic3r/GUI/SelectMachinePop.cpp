@@ -380,37 +380,33 @@ SelectMachinePopup::SelectMachinePopup(wxWindow *parent)
 	m_search_bar->Bind( wxEVT_COMMAND_TEXT_UPDATED, &SelectMachinePopup::update_machine_list, this );
 #endif
     auto own_title        = create_title_panel(_L("My Device"));
-    m_sizer_my_devices    = new wxBoxSizer(wxVERTICAL);
-    m_sizer_cloud_devices = new wxBoxSizer(wxVERTICAL);
-    m_sizer_flash_devices = new wxBoxSizer(wxVERTICAL);
     auto other_title      = create_title_panel(_L("Other Device"));
     m_sizer_other_devices = new wxBoxSizer(wxVERTICAL);
-    auto bambu_header     = create_group_header(wxString::FromUTF8(Cloud::find("bbl")->display_name().c_str()), &m_bambu_arrow, 0);
-    auto snap_header      = create_group_header(wxString::FromUTF8(Cloud::find("snapmaker")->display_name().c_str()), &m_snap_arrow, 1);
-    auto flash_header     = create_group_header(wxString::FromUTF8(Cloud::find("flashforge")->display_name().c_str()), &m_flash_arrow, 2);
+    m_sizxer_scrolledWindow->Add(own_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
 
+    // Provider groups are generated from the module registry. Adding a provider
+    // requires no new group UI code here.
+    for (const auto& module : Cloud::modules()) {
+        auto* sizer = new wxBoxSizer(wxVERTICAL);
+        wxStaticText* arrow = nullptr;
+        auto* header = create_group_header(wxString::FromUTF8(module->display_name().c_str()), &arrow, module->id());
+        m_provider_sizers[module->id()] = sizer;
+        m_provider_arrows[module->id()] = arrow;
+        m_provider_open[module->id()]   = false;
+        sizer->Show(false);
+        if (module->is_bambu_group())
+            m_sizer_my_devices = sizer;
+        m_sizxer_scrolledWindow->Add(header, 0, wxEXPAND, 0);
+        m_sizxer_scrolledWindow->Add(sizer, 0, wxEXPAND, 0);
+    }
 
     m_panel_ping_code = new PinCodePanel(m_scrolledWindow, 0, wxID_ANY, wxDefaultPosition, SELECT_MACHINE_ITEM_SIZE);
     m_panel_direct_connection = new PinCodePanel(m_scrolledWindow, 1, wxID_ANY, wxDefaultPosition, SELECT_MACHINE_ITEM_SIZE);
 
-    m_sizxer_scrolledWindow->Add(own_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
-    m_sizxer_scrolledWindow->Add(bambu_header, 0, wxEXPAND, 0);
-    m_sizxer_scrolledWindow->Add(m_sizer_my_devices, 0, wxEXPAND, 0);
-    m_sizxer_scrolledWindow->Add(snap_header, 0, wxEXPAND, 0);
-    m_sizxer_scrolledWindow->Add(m_sizer_cloud_devices, 0, wxEXPAND, 0);
-    m_sizxer_scrolledWindow->Add(flash_header, 0, wxEXPAND, 0);
-    m_sizxer_scrolledWindow->Add(m_sizer_flash_devices, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_panel_ping_code, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(m_panel_direct_connection, 0, wxEXPAND, 0);
     m_sizxer_scrolledWindow->Add(other_title, 0, wxEXPAND | wxLEFT, FromDIP(15));
     m_sizxer_scrolledWindow->Add(m_sizer_other_devices, 0, wxEXPAND, 0);
-
-    m_bambu_arrow->SetLabel("▸");
-    m_snap_arrow->SetLabel("▸");
-    m_flash_arrow->SetLabel("▸");
-    m_sizer_my_devices->Show(false);
-    m_sizer_cloud_devices->Show(false);
-    m_sizer_flash_devices->Show(false);
 
     m_sizer_main->Add(m_scrolledWindow, 0, wxALL | wxEXPAND, FromDIP(2));
 
@@ -516,7 +512,7 @@ bool SelectMachinePopup::Show(bool show) {
     return PopupWindow::Show(show);
 }
 
-wxWindow *SelectMachinePopup::create_group_header(const wxString& text, wxStaticText** arrow, int group)
+wxWindow *SelectMachinePopup::create_group_header(const wxString& text, wxStaticText** arrow, const std::string& id)
 {
     auto* panel = new wxWindow(m_scrolledWindow, wxID_ANY, wxDefaultPosition, wxSize(-1, FromDIP(28)), wxTAB_TRAVERSAL);
     panel->SetBackgroundColour(*wxWHITE);
@@ -530,22 +526,23 @@ wxWindow *SelectMachinePopup::create_group_header(const wxString& text, wxStatic
     sizer->Add(*arrow, 0, wxALIGN_CENTER_VERTICAL);
     sizer->Add(label, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, FromDIP(6));
     panel->SetSizer(sizer);
-    auto handler = [this, group](wxMouseEvent&) { toggle_group(group); };
+    auto handler = [this, id](wxMouseEvent&) { toggle_group(id); };
     panel->Bind(wxEVT_LEFT_DOWN, handler);
     label->Bind(wxEVT_LEFT_DOWN, handler);
     (*arrow)->Bind(wxEVT_LEFT_DOWN, handler);
     return panel;
 }
 
-void SelectMachinePopup::toggle_group(int group)
+void SelectMachinePopup::toggle_group(const std::string& id)
 {
-    wxBoxSizer* sizer = group == 0 ? m_sizer_my_devices : (group == 1 ? m_sizer_cloud_devices : m_sizer_flash_devices);
-    bool* open = group == 0 ? &m_bambu_open : (group == 1 ? &m_snap_open : &m_flash_open);
-    wxStaticText* arrow = group == 0 ? m_bambu_arrow : (group == 1 ? m_snap_arrow : m_flash_arrow);
-    if (!sizer || !arrow) return;
-    *open = !*open;
-    sizer->Show(*open);
-    arrow->SetLabel(*open ? "▾" : "▸");
+    auto sizer_it = m_provider_sizers.find(id);
+    auto arrow_it = m_provider_arrows.find(id);
+    auto open_it  = m_provider_open.find(id);
+    if (sizer_it == m_provider_sizers.end() || arrow_it == m_provider_arrows.end() || open_it == m_provider_open.end())
+        return;
+    open_it->second = !open_it->second;
+    sizer_it->second->Show(open_it->second);
+    arrow_it->second->SetLabel(open_it->second ? "▾" : "▸");
     m_scrolledWindow->Layout();
     m_scrolledWindow->Fit();
 }
@@ -812,9 +809,9 @@ private:
 
 void SelectMachinePopup::update_cloud_devices()
 {
-    if (!m_sizer_cloud_devices || !m_sizer_flash_devices) return;
-    m_sizer_cloud_devices->Clear(true);
-    m_sizer_flash_devices->Clear(true);
+    if (m_provider_sizers.empty()) return;
+    for (auto& [id, sizer] : m_provider_sizers)
+        if (id != "bbl") sizer->Clear(true);
 
     static std::map<std::string, std::string> aliases;
     static bool aliases_loaded = false;
@@ -843,7 +840,8 @@ void SelectMachinePopup::update_cloud_devices()
         if (module->is_bambu_group())
             continue;
         const auto devices = module->list_devices(*agent);
-        auto* target = module->id() == "flashforge" ? m_sizer_flash_devices : m_sizer_cloud_devices;
+        auto* target = m_provider_sizers.count(module->id()) ? m_provider_sizers[module->id()] : nullptr;
+        if (!target) continue;
         for (const auto& d : devices) {
             const std::string key   = module->id() + ":" + d.id;
             const std::string alias = aliases.count(key) ? aliases[key] : std::string();
@@ -878,8 +876,8 @@ void SelectMachinePopup::update_cloud_devices()
             target->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
         }
     }
-    m_sizer_cloud_devices->Layout();
-    m_sizer_flash_devices->Layout();
+    for (auto& [id, sizer] : m_provider_sizers)
+        sizer->Layout();
     if (m_scrolledWindow) m_scrolledWindow->Fit();
 }
 
@@ -934,7 +932,8 @@ void SelectMachinePopup::update_user_devices()
             mpanel->mIndex = wxString::Format("%d", i);
             mpanel->mPanel = op;
             m_user_list_machine_panel.push_back(mpanel);
-            m_sizer_my_devices->Add(op, 0, wxEXPAND, 0);
+            if (m_sizer_my_devices)
+                m_sizer_my_devices->Add(op, 0, wxEXPAND, 0);
         }
         i++;
         op->update_machine_info(mobj, true);

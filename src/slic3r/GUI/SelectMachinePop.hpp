@@ -191,9 +191,7 @@ private:
     wxWindow*                         m_placeholder_panel{nullptr};
     HyperLink*                        m_hyperlink{nullptr}; // ORCA
     wxBoxSizer *                      m_sizer_my_devices{nullptr};
-    std::map<std::string, wxBoxSizer*> m_provider_sizers;
-    std::map<std::string, wxStaticText*> m_provider_arrows;
-    std::map<std::string, bool>       m_provider_open;
+    wxBoxSizer *                      m_sizer_cloud_devices{nullptr};
     wxBoxSizer *                      m_sizer_other_devices{nullptr};
 #if defined(__WINDOWS__)
     wxBoxSizer *                      m_sizer_search_bar{nullptr};
@@ -221,8 +219,6 @@ private:
     bool      search_for_printer(MachineObject* obj);
     void      on_dissmiss_win(wxCommandEvent &event);
     wxWindow *create_title_panel(wxString text);
-    wxWindow *create_group_header(const wxString& text, wxStaticText** arrow, const std::string& id);
-    void      toggle_group(const std::string& id);
 };
 
 class EditDevNameDialog : public DPIDialog

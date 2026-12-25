@@ -36,8 +36,8 @@ for vendor in ("flashforge", "snapmaker"):
     if f'"{vendor}"' in ui:
         fail(f"SelectMachinePopup still hardcodes provider {vendor!r}")
 
-for symbol in ("m_sizer_cloud_devices", "m_sizer_flash_devices", "m_bambu_arrow"):
+for symbol in ("m_provider_sizers", "create_group_header", "toggle_group"):
     if symbol in ui:
-        fail(f"SelectMachinePopup still uses fixed group member {symbol}")
+        fail(f"SelectMachinePopup still uses removed group UI symbol {symbol}")
 
 print("OK: cloud modules registered, provider directories present, GUI has no hardcoded provider branches")

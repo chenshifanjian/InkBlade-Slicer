@@ -252,7 +252,6 @@ WebViewPanel::WebViewPanel(wxWindow *parent)
     Bind(wxEVT_WEBVIEW_TITLE_CHANGED, &WebViewPanel::OnTitleChanged, this);
     Bind(wxEVT_WEBVIEW_ERROR, &WebViewPanel::OnError, this);
     Bind(wxEVT_WEBVIEW_NEWWINDOW, &WebViewPanel::OnNewWindow, this);
-    Bind(wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, &WebViewPanel::OnScriptMessage, this);
     Bind(EVT_RESPONSE_MESSAGE, &WebViewPanel::OnScriptResponseMessage, this);
 
     // Connect the menu events
@@ -314,6 +313,10 @@ void WebViewPanel::create_browser()
 {
     // Created empty and loaded after the strings are added, so the first load already has them.
     m_browser = WebView::CreateWebView(this, wxEmptyString);
+    // Bind to this specific local view. GTK script events may lack GetEventObject().
+    m_browser->Bind(wxEVT_WEBVIEW_SCRIPT_MESSAGE_RECEIVED, [this, source = m_browser](wxWebViewEvent& event) {
+        if (source == m_browser && !source->IsBeingDeleted()) OnScriptMessage(event);
+    });
     m_browser->AddUserScript(wxString::FromUTF8(WebViewHostDialog::localized_strings_script(home_page_strings())));
     m_browser->AddUserScript(wxString::FromUTF8(WebViewHostDialog::theme_user_script()));
     WebView::LoadUrl(m_browser, m_home_url);
@@ -1145,11 +1148,19 @@ void WebViewPanel::OnNewWindow(wxWebViewEvent& evt)
 void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
 {
     BOOST_LOG_TRIVIAL(trace) << __FUNCTION__ << ": " << evt.GetString().ToUTF8().data();
-    if (evt.GetEventObject() == m_browser && m_browser->GetCurrentURL().StartsWith("file:")) {
+    if (m_browser->GetCurrentURL().BeforeFirst('?').BeforeFirst('#') == m_home_url.BeforeFirst('?')) {
         const auto msg = json::parse(evt.GetString().ToStdString(wxConvUTF8), nullptr, false);
         if (msg.is_object() && msg.contains("command") && msg["command"] == "homepage_open_makerworld") {
             auto* cfg = wxGetApp().app_config;
-            if (!cfg || cfg->get_stealth_mode() || !cfg->has_cloud_provider(BBL_CLOUD_PROVIDER) || !wxGetApp().is_user_login(BBL_CLOUD_PROVIDER)) return;
+            if (!cfg || cfg->get_stealth_mode() || !cfg->has_cloud_provider(BBL_CLOUD_PROVIDER)) {
+                RunScript(wxString::FromUTF8("window.alert('请检查隐私模式及拓竹云开关')"));
+                return;
+            }
+            if (!wxGetApp().is_user_login(BBL_CLOUD_PROVIDER)) {
+                RunScript(wxString::FromUTF8("window.alert('拓竹登录状态已失效，请重新登录')"));
+                return;
+            }
+            BOOST_LOG_TRIVIAL(info) << "MakerPane: accepted local command; event source matches=" << (evt.GetEventObject() == m_browser);
             if (m_cloud_browser) m_cloud_browser->Hide();
 #ifdef __linux__
             if (m_snap) m_snap->Hide();

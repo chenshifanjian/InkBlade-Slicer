@@ -14,7 +14,7 @@ class MakerPane final : public wxPanel {
     wxStaticText* status;
     wxString base;
     bool inLab = false;
-    wxString landing() const { return base + (inLab ? "/zh/makerlab" : "/zh"); }
+    wxString landing() const { return base + (inLab ? "/zh/makerlab" : "/zh/studio/webview"); }
     static bool allowed(const wxString& url) {
         const wxURI uri(url);
         const auto host = uri.GetServer().Lower();

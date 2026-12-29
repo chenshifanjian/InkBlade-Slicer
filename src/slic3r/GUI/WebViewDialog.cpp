@@ -1168,7 +1168,9 @@ void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
 #endif
             auto* pane = MakerPane::find(this);
             if (!pane) {
-                pane = new MakerPane(this, cfg->get_country_code() == "CN");
+                pane = new MakerPane(this, cfg->get_country_code() == "CN", [](std::string path) {
+                    if (wxGetApp().is_user_login(BBL_CLOUD_PROVIDER)) wxGetApp().request_open_project(path);
+                });
                 m_content_sizer->Add(pane, 1, wxEXPAND);
             }
             pane->Show();

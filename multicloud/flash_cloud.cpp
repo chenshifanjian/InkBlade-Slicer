@@ -15,6 +15,8 @@
 #include <fstream>
 #include <sys/stat.h>
 #include <fcntl.h>
+#include <poll.h>
+#include <sys/file.h>
 #include <curl/curl.h>
 
 // flash_cloud_ipc uses inherited stdin/stdout pipes. Secrets never enter files or argv.
@@ -180,6 +182,9 @@ int embedded_flashforge_main(int argc, char **argv) {
     if (cfg_dir.empty()) cfg_dir = std::string(g_get_user_config_dir()) + "/OrcaSlicer-MultiCloud";
     g_mkdir_with_parents(cfg_dir.c_str(), 0700);
     const std::string session_file = cfg_dir + "/flashforge_session.json";
+    const auto renew_file = cfg_dir + "/flashforge_session.renew";
+    int owner = ::open((session_file + ".lock").c_str(), O_CREAT|O_RDWR|O_CLOEXEC, 0600);
+    if (owner < 0 || ::flock(owner, LOCK_EX|LOCK_NB) != 0) return 4;
     auto emit=[](const json& reply){std::cout << "MC_FLASH " << reply.dump() << std::endl;};
     auto clean=[](const char* p){return p && g_utf8_validate(p,-1,nullptr) ? std::string(p).substr(0,512) : std::string();};
     auto profile=[&](){
@@ -226,7 +231,7 @@ int embedded_flashforge_main(int argc, char **argv) {
     };
     auto save_session=[&](){
         if(!session || !session->accessToken) return;
-        json j={{"access_token",clean(session->accessToken)},{"refresh_token",clean(session->refreshToken)},
+        json j={{"access_token",std::string(session->accessToken)},{"refresh_token",std::string(session->refreshToken ? session->refreshToken : "")},
                 {"expires_at",(long long)expires_at},{"name",u_name},{"avatar",u_avatar},{"uid",u_uid},{"devices",u_devices}};
         const std::string tmp=session_file+".tmp";
         int fd=::open(tmp.c_str(),O_WRONLY|O_CREAT|O_TRUNC,0600);
@@ -247,15 +252,24 @@ int embedded_flashforge_main(int argc, char **argv) {
     auto refresh_session=[&]()->bool{
         if(!session || !session->refreshToken || !*session->refreshToken) return false;
         fnet_token_data_t* tok=nullptr; char* msg=nullptr;
+        const auto now = std::time(nullptr);
+        if (now-last_refresh < 60) return false;
+        last_refresh = now;
         int rc=sdk.refreshToken(session->refreshToken,"zh",&tok,&msg,12000);
         if(msg)sdk.freeString(msg);
         if(rc || !tok || !tok->accessToken){if(tok)sdk.freeToken(tok);return false;}
-        set_session(tok); profile(); public_profile(); save_session(); last_refresh=std::time(nullptr); return true;
+        if (!*tok->accessToken || tok->expiresIn <= 0) { sdk.freeToken(tok); return false; }
+        if (!tok->refreshToken) tok->refreshToken = ::strdup(session->refreshToken);
+        set_session(tok);
+        save_session(); // persist rotation before any optional network calls
+        return true;
     };
     auto clear_session=[&](){
         if(session){sdk.freeToken(session);session=nullptr;}
         expires_at=0; u_name.clear(); u_avatar.clear(); u_uid.clear(); u_devices=json::array();
+        ::unlink(renew_file.c_str());
         ::unlink(session_file.c_str());
+        last_refresh=0;
     };
     // On startup reuse the saved refresh token so the login survives restarts.
     {
@@ -265,47 +279,38 @@ int embedded_flashforge_main(int argc, char **argv) {
             std::string rt=saved.is_object()?saved.value("refresh_token",std::string()):std::string();
             std::string at=saved.is_object()?saved.value("access_token",std::string()):std::string();
             long long saved_exp=saved.is_object()?saved.value("expires_at",0LL):0LL;
-            bool ok=false;
-            // Prefer the saved access token while it is still valid. Refreshing on every
-            // startup rotates the token and can make the vendor device-list API reject it
-            // (code 2001), even though the account is still signed in.
-            if(!at.empty() && at.size()<=8192 && saved_exp>(long long)std::time(nullptr)+300){
-                auto* tok=(fnet_token_data_t*)std::calloc(1,sizeof(fnet_token_data_t));
-                if(tok){
-                    tok->accessToken=::strdup(at.c_str());
-                    tok->refreshToken=::strdup(rt.c_str());
-                    tok->expiresIn=(int)std::min<long long>(saved_exp-(long long)std::time(nullptr),INT_MAX);
-                    set_session(tok);
-                    if(u_uid.empty()) u_uid=saved.value("uid",std::string());
-                    u_devices=saved.value("devices",json::array());
-                    profile(); public_profile();
-                    if(u_name.empty()) u_name=saved.value("name",std::string());
-                    if(u_avatar.empty()) u_avatar=saved.value("avatar",std::string());
-                    if(u_uid.empty()) u_uid=saved.value("uid",std::string());
-                    save_session(); ok=true;
-                }
+            if (at.size()<=8192 && rt.size()<=8192 && (!at.empty() || !rt.empty())) {
+                auto* tok=static_cast<fnet_token_data_t*>(std::calloc(1,sizeof(fnet_token_data_t)));
+                if (!tok) return 5;
+                tok->accessToken=::strdup(at.c_str());
+                tok->refreshToken=::strdup(rt.c_str());
+                set_session(tok);
+                expires_at = at.empty() ? 0 : saved_exp;
+                u_name=saved.value("name",std::string());
+                u_avatar=saved.value("avatar",std::string());
+                u_uid=saved.value("uid",std::string());
+                u_devices=saved.value("devices",json::array());
             }
-            if(!ok && !rt.empty() && rt.size()<=4096){
-                fnet_token_data_t* tok=nullptr; char* msg=nullptr;
-                int rc=sdk.refreshToken(rt.c_str(),"zh",&tok,&msg,12000);
-                if(msg)sdk.freeString(msg);
-                if(rc==0 && tok && tok->accessToken){set_session(tok);profile(); public_profile();save_session();ok=true;}
-                else if(tok)sdk.freeToken(tok);
-            }
-            if(!ok) ::unlink(session_file.c_str());
         }
     }
+    auto renew_if_due = [&]() {
+        if (!session || ::access(session_file.c_str(), F_OK) != 0) return;
+        const auto now=std::time(nullptr);
+        if (now-last_refresh < 60) return;
+        bool requested = ::unlink(renew_file.c_str()) == 0;
+        if (requested || now>=expires_at-300) refresh_session();
+    };
     auto list=[&](json& reply){
         if(!session){reply["message"]="尚未登录";return;}
         time_t now=std::time(nullptr);
-        if(expires_at>0 && now>=expires_at-300) refresh_session();
+        renew_if_due();
         auto fetch=[&](fnet_wan_dev_info_t** ds,int* count)->int{
             return sdk.getWanDevList(client.c_str(),session->accessToken,
                 flash_ipc::FLASH_APP_ID,flash_ipc::FLASH_PLAT_ID,ds,count,15000);
         };
         fnet_wan_dev_info_t* ds=nullptr;int count=0;
         int rc=fetch(&ds,&count);
-        if(rc!=0 && now-last_refresh>60 && refresh_session()){
+        if((rc==2001 || rc==401) && now-last_refresh>60 && refresh_session()){
             if(ds){sdk.freeWanDevList(ds,count);ds=nullptr;count=0;}
             rc=fetch(&ds,&count);
         }
@@ -334,7 +339,12 @@ int embedded_flashforge_main(int argc, char **argv) {
     };
     emit({{"event","ready"},{"ok",true}});
     std::string line;
-    while(std::getline(std::cin,line)){
+    for (;;) {
+        pollfd input{STDIN_FILENO, POLLIN, 0};
+        int result = std::cin.rdbuf()->in_avail() > 0 ? 1 : ::poll(&input,1,5000);
+        if(result<0 && errno==EINTR) continue;
+        if(result==0) { renew_if_due(); continue; }
+        if(result<0 || !std::getline(std::cin,line)) break;
         if(line.size()>4096)break;
         json req=json::parse(line,nullptr,false);
         if(req.is_discarded() || !req.is_object()) {emit({{"ok",false},{"message","无效请求"}});continue;}
@@ -342,7 +352,7 @@ int embedded_flashforge_main(int argc, char **argv) {
         try {
             const auto action=req.value("action",std::string());
             if(action=="close")break;
-            if(action=="status") {if(session){profile(); public_profile(); save_session(); json dev; list(dev); if(dev.contains("devices")) reply["devices"]=dev["devices"];} reply["ok"]=true;reply["message"]=session?"已登录":"请在账号页登录";}
+            if(action=="status") {if(session){renew_if_due(); profile(); public_profile(); save_session(); json dev; list(dev); if(dev.contains("devices")) reply["devices"]=dev["devices"];} reply["ok"]=true;reply["message"]=session?"已登录":"请在账号页登录";}
             else if(action=="logout") {clear_session();reply["ok"]=true;reply["message"]="已退出登录";reply["devices"]=json::array();}
             else if(action=="refresh")list(reply);
             else if(action=="login" || action=="send_sms"){
@@ -358,7 +368,7 @@ int embedded_flashforge_main(int argc, char **argv) {
                         fnet_token_data_t* tok=nullptr;
                         int rc=sdk.getTokenBySMSCode(phone.c_str(),code.c_str(),"zh",&tok,&msg,12000);
                         if(rc || !tok || !tok->accessToken){if(tok)sdk.freeToken(tok);reply["message"]="登录失败，代码 "+std::to_string(rc);}
-                        else {set_session(tok);profile(); public_profile();save_session();list(reply);reply["message"]="登录成功";}
+                        else {clear_session();set_session(tok);save_session();profile(); public_profile();save_session();list(reply);reply["message"]="登录成功";}
                     }
                     if(msg)sdk.freeString(msg);
                 }
@@ -370,12 +380,12 @@ int embedded_flashforge_main(int argc, char **argv) {
                     int rc=sdk.getTokenByPassword(user.c_str(),password.c_str(),"zh",&tok,&msg,12000);
                     if(msg)sdk.freeString(msg);
                     if(rc || !tok || !tok->accessToken){if(tok)sdk.freeToken(tok);reply["message"]="账号或密码登录失败，代码 "+std::to_string(rc);}
-                    else {set_session(tok);profile(); public_profile();save_session();list(reply);reply["message"]="登录成功";}
+                    else {clear_session();set_session(tok);save_session();profile(); public_profile();save_session();list(reply);reply["message"]="登录成功";}
                 }
             }else reply["message"]="未知动作";
         }catch(const json::exception&){reply["message"]="无效请求字段";}
         req.clear();line.clear();
-        reply["authenticated"]=session!=nullptr;
+        reply["authenticated"]=session && expires_at>std::time(nullptr);
         if(session) reply["user"]={{"name",u_name},{"avatar",u_avatar},{"uid",u_uid}};
         emit(reply);
     }

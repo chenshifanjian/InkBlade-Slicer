@@ -11,7 +11,7 @@ with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
     p = browser.new_page()
     calls = []
-    state = dict(ok=True, device=dict(id='22', name='AD5X', online=True), detail=dict(status='printing', jobID='new'))
+    state = dict(ok=True, device=dict(id='22', name='AD5X', online=True), detail=dict(status='printing', jobID='new',progress=43,nozzleTemps=[211],platformCurTemperature=60))
 
     def respond(route):
         req = route.request
@@ -28,6 +28,8 @@ with sync_playwright() as pw:
     p.route('**/*', respond)
     p.goto('http://127.0.0.1/?device=22')
     expect(p.locator('#pause')).to_be_enabled()
+    expect(p.locator('progress')).to_have_attribute('value','43',timeout=1200)
+    expect(p.locator('#nozzle')).to_contain_text('211')
     expect(p.locator('#resume')).to_be_disabled()
     p.locator('#cancel').click()  # browser dismisses confirm by default
     assert not calls

@@ -27,7 +27,6 @@ DATA = Path.home() / ".config/OrcaSlicer-MultiCloud"
 SESSION = DATA / "flashforge_session.json"
 STATE = DATA / "flash_control.json"
 LOCK = DATA / "flash_control.lock"
-CONF = Path.home() / ".config/ffcloud/credentials.json"
 LIB_DIR = Path(os.environ.get("FLASHFORGE_LIB_DIR", "/home/xiake/AppImages/flash-studio-1.7.9"))
 FLASH_LIB = DATA / "flash_lib"
 FLASH_LIB.mkdir(parents=True, exist_ok=True)
@@ -52,46 +51,36 @@ def _load_session() -> dict:
         return {}
 
 
-def _sync_session(cloud: Cloud) -> None:
-    """Keep the native pane's session in step with ffcloud's refresh token."""
-    try:
-        token = cloud.access_token()
-    except CloudError:
-        return
-    try:
-        session = _load_session()
-        conf = json.loads(CONF.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    changed = False
-    if conf.get("refresh_token") and conf["refresh_token"] != session.get("refresh_token"):
-        session["refresh_token"] = conf["refresh_token"]
-        changed = True
-    if token and token != session.get("access_token"):
-        session["access_token"] = token
-        changed = True
-    if changed:
-        tmp = SESSION.with_suffix(".tmp")
-        try:
-            tmp.write_text(json.dumps(session), encoding="utf-8")
-            os.replace(tmp, SESSION)
-        except OSError:
-            pass
+class NativeCloud(Cloud):
+    """Read the native worker's current grant; never use ffcloud's shared cache."""
+    def __init__(self):
+        super().__init__('multicloud')
+        self.owner = _load_session().get('uid')
+
+    def access_token(self):
+        current = _load_session()
+        if not current.get('access_token') or current.get('uid') != self.owner:
+            raise CloudError('请在首页确认闪铸账号')
+        if current.get('expires_at', 0) <= time.time():
+            raise CloudError('等待闪铸云续期')
+        return current['access_token']
+
+    def get(self, route):
+        # Base Cloud.get clears the global CLI cache on 401. Only the SDK renews.
+        from ffcloud import cloud as api
+        token = self.access_token()
+        code, body = api._http(api.API + route, headers=self.headers(token))
+        if code == 401:
+            if token == self.access_token():
+                SESSION.with_suffix('.renew').touch(mode=0o600)
+            raise CloudError('等待闪铸云续期')
+        if code != 200:
+            raise CloudError('闪铸云暂时不可用')
+        return body.get('data', body)
 
 
 def _cloud() -> Cloud:
-    session = _load_session()
-    if not session.get("refresh_token"):
-        raise CloudError("闪铸云尚未登录")
-    CONF.parent.mkdir(parents=True, exist_ok=True)
-    CONF.write_text(json.dumps({"refresh_token": session["refresh_token"]}), encoding="utf-8")
-    try:
-        (Path(os.environ.get("XDG_RUNTIME_DIR") or Path.home() / ".cache") / "ffcloud-access.json").unlink()
-    except OSError:
-        pass
-    cloud = Cloud("multicloud")
-    _sync_session(cloud)
-    return cloud
+    return NativeCloud()
 
 
 _requests = threading.Lock()
@@ -162,30 +151,28 @@ HTML = r"""<!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>闪铸云 · 设备状态</title>
 <style>
-:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#1b1d21;color:#e8eaed;font:14px/1.5 system-ui,-apple-system,"Noto Sans CJK SC",sans-serif}
-header{display:flex;align-items:center;gap:14px;padding:18px 22px;border-bottom:1px solid #33363c;background:#202329}
-.dot{width:10px;height:10px;border-radius:50%;background:#6b7280}.dot.on{background:#34d399}.dot.off{background:#f87171}
-h1{font-size:17px;margin:0;font-weight:600}.sub{color:#9aa1ac;font-size:12px}
-main{padding:18px 22px;max-width:980px}.card{background:#22252b;border:1px solid #343841;border-radius:12px;padding:16px;margin-bottom:14px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.k{color:#9aa1ac;font-size:12px}.v{font-size:18px;margin-top:2px}
-button{background:#2d6cdf;color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
-button.sec{background:#343841}button.dan{background:#a33a3a}button:disabled{opacity:.45;cursor:not-allowed}
-.actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.err{color:#ffb4b4;min-height:20px;margin-top:10px}
-pre{white-space:pre-wrap;word-break:break-word;color:#b9c0ca;font-size:12px;margin:0}
+:root{color-scheme:dark;--muted:#a6b4bc;--teal:#49d7be}*{box-sizing:border-box}
+body{margin:0;background:#191d20;color:#eef4f5;font:14px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header,.line,.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{padding:18px 24px;border-bottom:1px solid #384044;background:#212629}
+header div{flex:1;min-width:110px}h1,h2{margin:0;overflow-wrap:anywhere}h1{font-size:19px}h2{font-size:15px;margin-bottom:16px}.sub,small,summary{color:var(--muted);font-size:13px}
+.dot{width:10px;height:10px;border-radius:50%;background:#84929b}.on{background:var(--teal)}.off{background:#f6a04a}
+main{padding:clamp(12px,3vw,32px);display:grid;grid-template-columns:minmax(0,1.35fr) minmax(270px,1fr);gap:16px;max-width:1350px;margin:auto}
+section,details{background:#23292d;border:1px solid #343e44;border-radius:12px;padding:22px;min-width:0}.wide{grid-column:1/-1}
+.line{justify-content:space-between}strong{font-size:clamp(22px,3vw,34px);font-weight:550}#progress{color:var(--teal)}#job{overflow-wrap:anywhere}
+progress{display:block;width:100%;height:9px;margin:18px 0 12px;accent-color:var(--teal);border:none;border-radius:6px;overflow:hidden}progress::-webkit-progress-bar{background:#394348}progress::-webkit-progress-value{background:var(--teal)}
+.temps{display:grid;grid-template-columns:1fr 1fr;gap:12px}.temps div{border-left:3px solid #eb9b51;padding-left:13px}.temps div+div{border-color:#66b8fa}.temps strong{display:block}
+button{background:#374247;color:#eef4f5;border:1px solid #49555c;border-radius:7px;padding:8px 18px;font:inherit;cursor:pointer}button:hover:enabled{border-color:var(--teal)}button:disabled{opacity:.42;cursor:not-allowed}#cancel{color:#ffaca2;border-color:#9a554f}#light{margin-left:auto}#err{color:#ffce94;margin-top:12px}#err:empty{display:none}summary{cursor:pointer}pre{white-space:pre-wrap;overflow-wrap:anywhere;color:#b8c9ce}
+@media(max-width:730px){main{grid-template-columns:minmax(0,1fr)}section,details{padding:16px}#light{margin-left:0}}
 </style></head><body>
-<header><span id="dot" class="dot"></span><div><h1 id="name">闪铸云</h1><div class="sub" id="state">正在核对设备…</div></div></header>
+<header><span id="dot" class="dot"></span><div><h1 id="name">闪铸云</h1><span id="state" class="sub">正在核对设备…</span></div></header>
 <main>
-<div class="card"><div class="grid">
-<div><div class="k">喷嘴</div><div class="v" id="nozzle">--</div></div>
-<div><div class="k">热床</div><div class="v" id="bed">--</div></div>
-<div><div class="k">进度</div><div class="v" id="progress">--</div></div>
-<div><div class="k">任务</div><div class="v" id="job" style="font-size:13px">--</div></div>
-</div></div>
-<div class="card"><div class="actions">
-<button disabled id="pause">暂停</button><button disabled id="resume" class="sec">继续</button><button disabled id="cancel" class="dan">停止</button>
-<button disabled id="light" class="sec">灯</button><button id="refresh" class="sec">刷新</button>
-</div><div class="err" id="err"></div></div>
-<details class="card"><summary class="k">设备详情</summary><pre id="raw">--</pre></details>
+<section><div class="line"><h2>打印任务</h2><small>闪铸云</small></div><div class="line"><strong id="phase">连接中</strong><strong id="progress">--</strong></div>
+<progress id="meter" max="100" value="0" aria-label="打印进度"></progress><small id="job">--</small></section>
+<section><h2>实时温度</h2><div class="temps"><div><small>喷嘴</small><strong id="nozzle">--</strong></div><div><small>热床</small><strong id="bed">--</strong></div></div></section>
+<section class="wide"><h2>设备控制</h2><div class="actions">
+<button disabled id="pause">暂停</button><button disabled id="resume">继续</button><button disabled id="cancel">停止打印</button><button disabled id="light">照明</button><button id="refresh">刷新</button>
+</div><div id="err" role="status"></div></section>
+<details class="wide"><summary>设备详情</summary><pre id="raw">--</pre></details>
 </main>
 <script>
 const $=id=>document.getElementById(id);
@@ -198,7 +185,7 @@ function lock(){
 function stale(message){
   lock(); $('dot').className='dot off'; $('state').textContent='状态未确认 · 控制已锁定';
   for(const id of ['nozzle','bed','progress','job','raw']) $(id).textContent='--';
-  $('err').textContent=message;
+  $('meter').value=0; $('phase').textContent='待确认'; $('err').textContent=message;
 }
 async function request(url,options={}){
   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
@@ -222,12 +209,15 @@ async function refresh(){
     const state=String(d.status||'').toLowerCase();
     const paused=['pause','paused'].includes(state),printing=['printing','running'].includes(state);
     const label=paused?'已暂停':printing?'打印中':['ready','idle'].includes(state)?'空闲':state||'未知';
-    $('state').textContent=(dev.online?'在线':'未确认在线')+' · '+label+' · '+new Date().toLocaleTimeString()+' 更新';
+    $('state').textContent=(dev.online?'在线':'未确认在线')+' · '+new Date().toLocaleTimeString()+' 更新';
     $('dot').className='dot '+(dev.online?'on':'off');
     $('nozzle').textContent=((d.nozzleTemps&&d.nozzleTemps.length?d.nozzleTemps[0]:d.rightTemperature)??'--')+'°C';
     $('bed').textContent=(d.platformCurTemperature??'--')+'°C';
-    $('progress').textContent=(d.progress!=null?Math.round(d.progress)+'%':'--');
-    $('job').textContent=d.jobID||'--';
+    $('phase').textContent=dev.online?label:'离线';
+    const pct=d.progress!=null && Number.isFinite(+d.progress)?Math.max(0,Math.min(100,Math.round(+d.progress))):null;
+    $('meter').value=pct??0;
+    $('progress').textContent=pct===null?'--':pct+'%';
+    $('job').textContent=d.jobID?'任务编号 · '+d.jobID:'暂无打印任务';
     $('raw').textContent=JSON.stringify(d,null,2);
     job=d.jobID||''; expires=Date.now()+12000;
     $('pause').disabled=!dev.online||!job||!printing;

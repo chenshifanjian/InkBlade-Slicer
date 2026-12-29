@@ -16,7 +16,7 @@ public:
     std::string logout_command() const override { return "{\"command\":\"multicloud_flash_logout\"}"; }
     std::string plugin_label() const override { return "闪铸云插件 · FlashNetwork SDK 3.4.0"; }
 
-    std::string open_url(const Device&) const override {
+    std::string open_url(const Device& device) const override {
         const char* home = std::getenv("HOME");
         if (!home)
             return {};
@@ -26,7 +26,14 @@ public:
         auto j = nlohmann::json::parse(in, nullptr, false);
         if (j.is_discarded() || !j.is_object())
             return {};
-        return j.value("url", std::string());
+        auto url = j.value("url", std::string());
+        if (url.empty() || device.id.empty()) return {};
+        url += "?device=";
+        constexpr char hex[] = "0123456789ABCDEF";
+        for (unsigned char ch : device.id) {
+            url += '%'; url += hex[ch >> 4]; url += hex[ch & 15];
+        }
+        return url;
     }
 };
 

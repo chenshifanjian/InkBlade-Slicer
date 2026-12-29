@@ -19,11 +19,26 @@
   bar.append(button, hint, menu);
   const frame = document.createElement('iframe');
   frame.title = '快造控制区';
-  frame.style.cssText = 'position:fixed;top:45px;left:0;width:100%;height:calc(100% - 45px);border:0;background:#202020';
+  frame.style.cssText = 'position:fixed;top:45px;left:-263px;width:calc(100% + 263px);height:calc(100% - 45px);border:0;background:#202020;opacity:0;pointer-events:none';
   const url = new URL(location.href);
   url.hash = '';
   frame.src = url.href;
+  // Keep Flutter rendering at full size, but never expose its unpositioned rail.
+  document.documentElement.style.backgroundColor = '#202020';
+  frame.inert = true;
   document.body.append(frame,bar);
+  function reveal() {
+    frame.inert = false;
+    frame.style.pointerEvents = 'auto';
+    frame.style.opacity = '1';
+  }
+  const fallback = setTimeout(() => {
+    // Unknown vendor layout: keep the original selector accessible.
+    frame.style.left = '0px';
+    frame.style.width = '100%';
+    button.textContent = '快造';
+    reveal();
+  }, 12000);
   const style = document.createElement('style');
   style.textContent = 'body>flutter-view,body>flt-glass-pane{display:none!important}body{overflow:hidden!important}';
   document.head.append(style);
@@ -83,6 +98,10 @@
     picker=next;
     const shift=Math.round(next.getBoundingClientRect().width)+1;
     if(frame.style.left!==`-${shift}px`){frame.style.left=`-${shift}px`;frame.style.width=`calc(100% + ${shift}px)`;}
+    if (button.disabled) {
+      clearTimeout(fallback);
+      requestAnimationFrame(() => requestAnimationFrame(reveal));
+    }
     button.disabled=false;
     const label=(name(next)||'选择快造设备')+'  ▾';
     if(button.textContent!==label)button.textContent=label;

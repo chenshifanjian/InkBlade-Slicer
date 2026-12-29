@@ -135,6 +135,7 @@ var m_CloudMode=false;
 
 function SetCloudMode( bOn )
 {
+    $('#BambuAccount').removeClass('MakerActive');
     $("#SnapmakerCloud,#SnapmakerAccount,#FlashforgeDevices,#FlashforgeAccount").attr("aria-pressed","false");
 	if( m_CloudMode==bOn )
 		return;

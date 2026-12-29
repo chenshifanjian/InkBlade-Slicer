@@ -1,4 +1,5 @@
 #include "WebViewDialog.hpp"
+#include "slic3r/Cloud/Providers/Bambu/UI/MakerPane.hpp"
 #ifdef __linux__
 #include "slic3r/Cloud/Providers/Snapmaker/UI/SnapPane.hpp"
 #include "slic3r/Cloud/Providers/Flashforge/UI/FlashPane.hpp"
@@ -551,6 +552,7 @@ void WebViewPanel::cloud_signed_out(const wxString& signout_url)
 #ifdef __linux__
 void WebViewPanel::open_snap(bool devices)
 {
+    MakerPane::close(this);
     if (!m_snap) {
         const auto path = wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath() + "/../multicloud/cloud_panel.py";
         m_snap = new ::SnapPane(this, path, wxString::FromUTF8(wxGetApp().app_config->config_path().c_str()), [] {
@@ -577,6 +579,7 @@ void WebViewPanel::open_snap(bool devices)
 }
 void WebViewPanel::open_flash(bool devices)
 {
+    MakerPane::close(this);
     if (!m_flash) {
         const auto dir=wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath();
         const auto lib=wxFileName::GetHomeDir()+"/AppImages/flash-studio-1.7.9/bin/libFlashNetwork.so";
@@ -618,6 +621,7 @@ bool WebViewPanel::snap_logout()
 
 void WebViewPanel::set_cloud_mode(bool on, const wxString& url, const wxString& page_url)
 {
+    MakerPane::close(this);
 #ifdef __linux__
     if (m_snap) m_snap->Hide();
     if (m_flash) m_flash->Hide();
@@ -659,6 +663,7 @@ void WebViewPanel::set_cloud_mode(bool on, const wxString& url, const wxString& 
 
 void WebViewPanel::reset_browser()
 {
+    MakerPane::close(this);
     // Rebuild both views the same way, keeping the cloud pane's open/closed state.
     const bool cloud_on = m_cloud_browser && m_cloud_browser->IsShown();
 
@@ -1094,6 +1099,7 @@ void WebViewPanel::OnDocumentLoaded(wxWebViewEvent& evt)
         if (wxGetApp().get_mode() == comDevelop)
             wxLogMessage("%s", "Document loaded; url='" + evt.GetURL() + "'");
     }
+    if (MakerPane::find(this)) RunScript("SetMakerMode()");
     // A reloaded homepage loses its cloud-mode class; restore it if the pane is open.
     if (m_cloud_browser && m_cloud_browser->IsShown())
         RunScript("SetCloudMode(true)");
@@ -1139,6 +1145,28 @@ void WebViewPanel::OnNewWindow(wxWebViewEvent& evt)
 void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
 {
     BOOST_LOG_TRIVIAL(trace) << __FUNCTION__ << ": " << evt.GetString().ToUTF8().data();
+    if (evt.GetEventObject() == m_browser && m_browser->GetCurrentURL().StartsWith("file:")) {
+        const auto msg = json::parse(evt.GetString().ToStdString(wxConvUTF8), nullptr, false);
+        if (msg.is_object() && msg.contains("command") && msg["command"] == "homepage_open_makerworld") {
+            auto* cfg = wxGetApp().app_config;
+            if (!cfg || cfg->get_stealth_mode() || !cfg->has_cloud_provider(BBL_CLOUD_PROVIDER) || !wxGetApp().is_user_login(BBL_CLOUD_PROVIDER)) return;
+            if (m_cloud_browser) m_cloud_browser->Hide();
+#ifdef __linux__
+            if (m_snap) m_snap->Hide();
+            if (m_flash) m_flash->Hide();
+#endif
+            auto* pane = MakerPane::find(this);
+            if (!pane) {
+                pane = new MakerPane(this, cfg->get_country_code() == "CN");
+                m_content_sizer->Add(pane, 1, wxEXPAND);
+            }
+            pane->Show();
+            apply_cloud_layout(true);
+            RunScript("SetMakerMode()");
+            pane->open(false);
+            return;
+        }
+    }
     // update login status
     if (m_LoginUpdateTimer == nullptr) {
         BOOST_LOG_TRIVIAL(info) << __FUNCTION__ << " Create Timer";

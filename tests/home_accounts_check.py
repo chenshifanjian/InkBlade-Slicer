@@ -43,7 +43,14 @@ def check(page):
         assert page.evaluate('sent.splice(0)') == [login]
         status(prefix, True)
         assert row.locator('.AccountName').inner_text() == prefix
-        row.click()
+        if name == 'Bambu':
+            for element in ['.AccountAvatar', '.AccountName']:
+                row.locator(element).click()
+                assert page.evaluate('sent.splice(0)') == ['homepage_open_makerworld']
+                assert not page.locator('#AccountMenuLogout').is_visible()
+            row.locator('.AccountChevron').click()
+        else:
+            row.click()
         assert page.locator('#AccountMenuLogout').is_visible()
         page.locator('#AccountMenuLogout').click()
         assert page.evaluate('sent.splice(0)') == [logout]

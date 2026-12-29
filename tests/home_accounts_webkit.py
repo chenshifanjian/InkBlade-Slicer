@@ -16,7 +16,11 @@ CHECK = """(() => {
   SetFlashforgeLoginInfo(true, '', 'F', 'f'); SetSnapmakerLoginInfo(true, '', 'S', 's');
   if ($('.AccountRow.SignedIn:visible').length !== 4) return 'missing rows';
   for (const name of ['Orca','Bambu','Flashforge','Snapmaker']) {
-    document.getElementById(name+'Account').click();
+    if(name==='Bambu') {
+      document.getElementById('BambuUserName').click();
+      if(commands.pop()!=='homepage_open_makerworld') return 'nickname';
+      document.querySelector('#BambuAccount .AccountChevron').dispatchEvent(new MouseEvent('click',{bubbles:true}));
+    } else document.getElementById(name+'Account').click();
     if (!$('#AccountMenu').hasClass('Open')) return name;
     document.getElementById('AccountMenuLogout').click();
   }

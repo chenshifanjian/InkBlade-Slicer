@@ -3,7 +3,15 @@ RegisterAccount("bambu", {
   section: "#BambuCloudSection",
   row: "#BambuAccount", name: "#BambuUserName", avatar: "#BambuAvatarIcon", dot: "#BambuStatusDot",
   loginCmd: "homepage_bambu_login_or_register", logoutCmd: "homepage_bambu_logout",
+  onOffline: function () {
+    if ($('#BambuAccount').hasClass('MakerActive')) GotoMenu('recent');
+  },
   init: function () {
+    $('#BambuAccount').on('keydown', function(e) {
+      if (e.key === 'ArrowDown' && $(this).hasClass('SignedIn')) {
+        e.preventDefault(); OnAccountRowClick('bambu');
+      }
+    });
     var bExpanded = false;
     try { bExpanded = localStorage.getItem(BAMBU_FOLD_KEY) === "1"; } catch (e) {}
     SetBambuSectionExpanded(bExpanded, false);
@@ -23,6 +31,23 @@ RegisterAccount("bambu", {
     }
   }
 });
+
+function OnBambuEntry(event) {
+  const row = $('#BambuAccount');
+  if (!panelVisible || AccountRows.bambu.enabled === false || row.hasClass('Disabled')) return;
+  if (!row.hasClass('SignedIn') || $(event.target).closest('.AccountChevron').length) {
+    OnAccountRowClick('bambu');
+    return;
+  }
+  CloseAccountMenu();
+  SendSimpleCommand('homepage_open_makerworld');
+}
+
+function SetMakerMode() {
+  SetCloudMode(true);
+  $('.BtnItem').removeClass('BtnItemSelected');
+  $('#BambuAccount').addClass('MakerActive');
+}
 
 function SetBambuLoginInfo(strAvatar, strName) { SetAccountSignedIn("bambu", strAvatar, strName, null); }
 function SetBambuUserOffline() { SetAccountSignedOut("bambu"); }

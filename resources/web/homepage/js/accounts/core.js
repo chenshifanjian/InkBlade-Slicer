@@ -92,6 +92,7 @@ function SetAccountSignedIn(strProvider, strAvatar, strName, strHandle) {
 function SetAccountSignedOut(strProvider) {
   var account = AccountRows[strProvider];
 
+  if (account.onOffline) account.onOffline();
   if (m_OpenAccountMenu === strProvider) CloseAccountMenu();
   $(account.name).text('').removeAttr("title");
   SetAccountAvatar(account.avatar, null);

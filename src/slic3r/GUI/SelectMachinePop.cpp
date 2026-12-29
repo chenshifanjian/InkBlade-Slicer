@@ -1,4 +1,6 @@
 #include "SelectMachinePop.hpp"
+#include "slic3r/Cloud/Core/DeviceRow.hpp"
+#include <wx/msgdlg.h>
 #include "slic3r/Cloud/Core/CloudModuleRegistry.hpp"
 #include "I18N.hpp"
 #include <nlohmann/json.hpp>
@@ -64,6 +66,7 @@
 
 #include "DeviceCore/DevManager.h"
 #include "slic3r/Utils/NetworkAgent.hpp"
+#include "slic3r/Utils/NetworkAgentFactory.hpp"
 #include <wx/textctrl.h>
 
 namespace Slic3r { namespace GUI {
@@ -185,8 +188,53 @@ void MachineObjectPanel::render(wxDC &dc)
 #endif
 }
 
+namespace {
+constexpr int deviceHeight = 44;
+void drawDeviceRow(wxWindow& w, wxDC& dc, const wxString& name, const wxString& detail,
+                   Cloud::Activity state, bool selected, bool hover, bool actions)
+{
+    const auto size = w.GetClientSize();
+    auto dip = [&w](int n) { return w.FromDIP(n); };
+    dc.SetBackground(wxBrush(StateColor::darkModeColorFor(*wxWHITE)));
+    dc.Clear();
+    dc.SetPen(*wxTRANSPARENT_PEN);
+    wxColour color = state == Cloud::Activity::Printing ? wxColour(50,145,235) :
+                     state == Cloud::Activity::Attention ? wxColour(237,146,42) :
+                     state == Cloud::Activity::Idle ? wxColour(22,177,118) : wxColour(146,151,157);
+    dc.SetBrush(wxBrush(color));
+    dc.DrawCircle(dip(15), size.y/2, dip(4));
+    int left = dip(29), width = std::max(1, size.x - left - dip(actions ? 54 : 8));
+    dc.SetBackgroundMode(wxTRANSPARENT);
+    dc.SetFont(Label::Body_13);
+    dc.SetTextForeground(StateColor::darkModeColorFor(SELECT_MACHINE_GREY900));
+    dc.DrawText(wxControl::Ellipsize(name, dc, wxELLIPSIZE_END, width), left, dip(3));
+    dc.SetFont(Label::Body_10);
+    dc.SetTextForeground(StateColor::darkModeColorFor(SELECT_MACHINE_GREY600));
+    dc.DrawText(wxControl::Ellipsize(detail, dc, wxELLIPSIZE_START, width), left, dip(23));
+    if (selected || hover) {
+        dc.SetPen(wxPen(SELECT_MACHINE_BRAND, selected ? dip(2) : 1));
+        dc.SetBrush(*wxTRANSPARENT_BRUSH);
+        dc.DrawRoundedRectangle(0, 0, size.x, size.y, dip(4));
+    }
+}
+} // namespace
+
 void MachineObjectPanel::doRender(wxDC &dc)
 {
+    if (m_is_my_devices && m_info) {
+        auto* dev = wxGetApp().getDeviceManager();
+        auto* popup = dynamic_cast<SelectMachinePopup*>(GetParent()->GetParent());
+        const bool active = dev && dev->get_selected_machine() == m_info && (!popup || popup->active_cloud_key.empty());
+        const auto state = Cloud::activity(m_info->is_online(), m_info->is_in_printing_pause() ? "pause" :
+                                           m_info->is_in_printing() ? "printing" : "idle");
+        const bool tools = m_hover || m_is_macos_special_version;
+        drawDeviceRow(*this, dc, from_u8(m_info->get_dev_name()), m_source_line, state, active, m_hover, tools);
+        if (tools && m_show_bind && m_bind_state == ALLOW_UNBIND)
+            dc.DrawBitmap(m_unbind_img.bmp(), GetSize().x - FromDIP(24), (GetSize().y - m_unbind_img.GetBmpSize().y)/2);
+        if (tools && m_show_edit)
+            dc.DrawBitmap(m_edit_name_img.bmp(), GetSize().x - FromDIP(48), (GetSize().y - m_edit_name_img.GetBmpSize().y)/2);
+        return;
+    }
     auto   left = 10;
     wxSize size = GetSize();
     dc.SetPen(*wxTRANSPARENT_PEN);
@@ -263,6 +311,16 @@ void MachineObjectPanel::doRender(wxDC &dc)
 
 void MachineObjectPanel::update_machine_info(MachineObject *info, bool is_my_devices)
 {
+    if (info && is_my_devices && (m_info != info || !m_is_my_devices)) {
+        SetMinSize(FromDIP(wxSize(190, deviceHeight)));
+        SetMaxSize(FromDIP(wxSize(-1, deviceHeight)));
+    }
+    if (info && is_my_devices) {
+        auto module = Cloud::find(info->printer_agent_id);
+        const auto source = info->is_lan_mode_printer() ? std::string("局域网") :
+                            module ? module->display_name() : std::string("云端");
+        m_source_line = from_u8(Cloud::subtitle(info->get_printer_type_display_str().ToStdString(wxConvUTF8), source));
+    }
     m_info = info;
     m_is_my_devices = is_my_devices;
     Refresh();
@@ -283,38 +341,23 @@ void MachineObjectPanel::on_mouse_leave(wxMouseEvent &evt)
 void MachineObjectPanel::on_mouse_left_up(wxMouseEvent &evt)
 {
     if (m_is_my_devices) {
-        // show edit
-        if (m_show_edit) {
-            auto edit_left   = GetSize().x - m_unbind_img.GetBmpSize().x - 6 - m_edit_name_img.GetBmpSize().x - 6;
-            auto edit_right  = edit_left + m_edit_name_img.GetBmpSize().x;
-            auto edit_top    = (GetSize().y - m_edit_name_img.GetBmpSize().y) / 2;
-            auto edit_bottom = (GetSize().y - m_edit_name_img.GetBmpSize().y) / 2 + m_edit_name_img.GetBmpSize().y;
-            if ((evt.GetPosition().x >= edit_left && evt.GetPosition().x <= edit_right) && evt.GetPosition().y >= edit_top && evt.GetPosition().y <= edit_bottom) {
-                wxCommandEvent event(EVT_EDIT_PRINT_NAME);
-                event.SetEventObject(this);
-                wxPostEvent(this, event);
-                return;
-            }
+        if (!m_info) return;
+        const auto hit = Cloud::rowAction(ToDIP(evt.GetX()), ToDIP(evt.GetY()), ToDIP(GetSize().x), deviceHeight);
+        if (m_show_edit && hit == Cloud::RowAction::Edit) {
+            wxCommandEvent event(EVT_EDIT_PRINT_NAME, GetId());
+            event.SetEventObject(this);
+            GetEventHandler()->ProcessEvent(event);
+            return;
+        }
+        if (m_show_bind && m_bind_state == ALLOW_UNBIND && hit == Cloud::RowAction::Logout) {
+            wxCommandEvent event(EVT_UNBIND_MACHINE, GetId());
+            event.SetEventObject(this);
+            GetEventHandler()->ProcessEvent(event);
+            return;
         }
         if (m_show_bind) {
-            auto left   = GetSize().x - m_unbind_img.GetBmpSize().x - 6;
-            auto right  = left + m_unbind_img.GetBmpSize().x;
-            auto top    = (GetSize().y - m_unbind_img.GetBmpSize().y) / 2;
-            auto bottom = (GetSize().y - m_unbind_img.GetBmpSize().y) / 2 + m_unbind_img.GetBmpSize().y;
-
-            if ((evt.GetPosition().x >= left && evt.GetPosition().x <= right) && evt.GetPosition().y >= top && evt.GetPosition().y <= bottom) {
-                wxCommandEvent event(EVT_UNBIND_MACHINE, GetId());
-                event.SetEventObject(this);
-                GetEventHandler()->ProcessEvent(event);
-            } else {
-                if (m_info) {
-                    wxGetApp().mainframe->jump_to_monitor(m_info->get_dev_id());
-                }
-                //wxGetApp().mainframe->SetFocus();
-                wxCommandEvent event(EVT_DISSMISS_MACHINE_LIST);
-                event.SetEventObject(this->GetParent());
-                wxPostEvent(this->GetParent(), event);
-            }
+            wxGetApp().mainframe->jump_to_monitor(m_info->get_dev_id());
+            wxPostEvent(GetParent(), wxCommandEvent(EVT_DISSMISS_MACHINE_LIST));
             return;
         }
         if (m_info && m_info->is_lan_mode_printer()) {
@@ -425,7 +468,7 @@ void SelectMachinePopup::Popup(wxWindow *WXUNUSED(focus))
         m_refresh_timer->Start(MACHINE_LIST_REFRESH_INTERVAL);
     }
 
-    const std::string provider = wxGetApp().get_printer_cloud_provider();
+    const std::string provider = wxGetApp().is_user_login(BBL_CLOUD_PROVIDER) ? BBL_CLOUD_PROVIDER : wxGetApp().get_printer_cloud_provider();
     if (wxGetApp().is_user_login(provider)) {
         if (!get_print_info_thread) {
             get_print_info_thread = new boost::thread(Slic3r::create_thread([this, token = std::weak_ptr<int>(m_token), provider] {
@@ -671,32 +714,23 @@ namespace {
 class CloudDevicePanel : public wxPanel
 {
 public:
-    CloudDevicePanel(wxWindow* parent, const std::string& provider)
-        : wxPanel(parent, wxID_ANY, wxDefaultPosition, wxSize(FromDIP(190), FromDIP(42)), wxTAB_TRAVERSAL),
-          provider_(provider)
+    explicit CloudDevicePanel(wxWindow* parent)
+        : wxPanel(parent, wxID_ANY)
     {
+        SetMinSize(FromDIP(wxSize(190, deviceHeight)));
+        SetMaxSize(FromDIP(wxSize(-1, deviceHeight)));
         SetBackgroundColour(StateColor::darkModeColorFor(*wxWHITE));
-        SetMinSize(wxSize(FromDIP(190), FromDIP(42)));
-        SetMaxSize(wxSize(FromDIP(190), FromDIP(42)));
-        m_edit_img     = ScalableBitmap(this, "edit_button", 18);
-        m_logout_img   = ScalableBitmap(this, "unbind", 18);
-        m_status_idle  = ScalableBitmap(this, "printer_status_idle", 12);
-        m_status_off   = ScalableBitmap(this, "printer_status_offline", 12);
+        m_edit_img = ScalableBitmap(this, "edit_button", 18);
+        m_logout_img = ScalableBitmap(this, "unbind", 18);
         Bind(wxEVT_PAINT, &CloudDevicePanel::on_paint, this);
         Bind(wxEVT_ENTER_WINDOW, &CloudDevicePanel::on_enter, this);
         Bind(wxEVT_LEAVE_WINDOW, &CloudDevicePanel::on_leave, this);
         Bind(wxEVT_LEFT_DOWN, &CloudDevicePanel::on_click, this);
     }
 
-    void set_data(const std::string& name, const std::string& model, const std::string& plugin, bool online)
-    {
-        name_ = wxString::FromUTF8(name.c_str());
-        model_ = wxString::FromUTF8(model.c_str());
-        plugin_ = wxString::FromUTF8(plugin.c_str());
-        online_ = online;
-        Refresh();
-    }
-
+    wxString name_, detail_;
+    Cloud::Activity state_ = Cloud::Activity::Offline;
+    bool selected_ = false;
     wxString GetLabel() const { return name_; }
 
     std::function<void()> on_edit;
@@ -709,53 +743,22 @@ private:
     void on_leave(wxMouseEvent&) { hover_ = false; Refresh(); }
     void on_click(wxMouseEvent& e)
     {
-        const int edit_x = GetSize().x - FromDIP(18) * 2 - FromDIP(12);
-        const int logout_x = GetSize().x - FromDIP(18) - FromDIP(6);
-        if (hover_ && e.GetX() >= edit_x) { if (on_edit) on_edit(); return; }
-        if (hover_ && e.GetX() >= logout_x) { if (on_logout) on_logout(); return; }
-        if (on_open) on_open();
+        const auto hit = hover_ ? Cloud::rowAction(ToDIP(e.GetX()), ToDIP(e.GetY()), ToDIP(GetSize().x), deviceHeight)
+                                : Cloud::RowAction::Open;
+        // Run a copy: the callback can dismiss or rebuild the popup.
+        auto action = hit == Cloud::RowAction::Edit ? on_edit : hit == Cloud::RowAction::Logout ? on_logout : on_open;
+        if (action) action();
     }
     void do_render(wxDC& dc)
     {
-        const wxSize s = GetSize();
-        dc.SetPen(*wxTRANSPARENT_PEN);
-        auto status = online_ ? m_status_idle : m_status_off;
-        dc.DrawBitmap(status.bmp(), wxPoint(FromDIP(10), (s.y - status.GetBmpSize().y) / 2));
-        int left = FromDIP(10) + status.GetBmpSize().x + FromDIP(8);
-        int right = s.x - FromDIP(14);
-        if (hover_) right -= FromDIP(18) * 2 + FromDIP(12);
-        dc.SetFont(Label::Body_13);
-        dc.SetBackgroundMode(wxTRANSPARENT);
-        dc.SetTextForeground(StateColor::darkModeColorFor(SELECT_MACHINE_GREY900));
-        wxString name = name_;
-        auto ext = dc.GetTextExtent(name);
-        if (ext.x > right - left) {
-            const int limit = right - left - dc.GetTextExtent("...").x - FromDIP(4);
-            for (size_t i = 1; i < name.length(); ++i) {
-                if (dc.GetTextExtent(name.substr(0, i)).x >= limit) {
-                    name = name.substr(0, i) + "...";
-                    break;
-                }
-            }
-        }
-        dc.DrawText(name, wxPoint(left, FromDIP(4)));
-        dc.SetFont(Label::Body_10);
-        dc.SetTextForeground(StateColor::darkModeColorFor(SELECT_MACHINE_GREY600));
-        wxString sub = model_.empty() ? plugin_ : (model_ + " · " + plugin_);
-        dc.DrawText(sub, wxPoint(left, FromDIP(22)));
+        drawDeviceRow(*this, dc, name_, detail_, state_, selected_, hover_, hover_);
         if (hover_) {
-            dc.SetPen(SELECT_MACHINE_BRAND);
-            dc.SetBrush(*wxTRANSPARENT_BRUSH);
-            dc.DrawRectangle(0, 0, s.x, s.y);
-            dc.DrawBitmap(m_logout_img.bmp(), wxPoint(s.x - FromDIP(18) - FromDIP(6), (s.y - m_logout_img.GetBmpSize().y) / 2));
-            dc.DrawBitmap(m_edit_img.bmp(), wxPoint(s.x - FromDIP(18) * 2 - FromDIP(12), (s.y - m_edit_img.GetBmpSize().y) / 2));
+            dc.DrawBitmap(m_edit_img.bmp(), GetSize().x - FromDIP(48), (GetSize().y - m_edit_img.GetBmpSize().y)/2);
+            dc.DrawBitmap(m_logout_img.bmp(), GetSize().x - FromDIP(24), (GetSize().y - m_logout_img.GetBmpSize().y)/2);
         }
     }
-
-    std::string provider_;
-    wxString name_, model_, plugin_;
-    bool online_{true}, hover_{false};
-    ScalableBitmap m_edit_img, m_logout_img, m_status_idle, m_status_off;
+    bool hover_{false};
+    ScalableBitmap m_edit_img, m_logout_img;
 };
 
 } // namespace
@@ -778,7 +781,7 @@ void SelectMachinePopup::update_cloud_devices()
                     if (it->is_string()) aliases[it.key()] = it->get<std::string>();
         }
     }
-    auto save_aliases = [&] {
+    auto save_aliases = [alias_path] {
         nlohmann::json j = nlohmann::json::object();
         for (const auto& kv : aliases) j[kv.first] = kv.second;
         std::ofstream out(alias_path.ToUTF8().data(), std::ios::trunc);
@@ -791,39 +794,52 @@ void SelectMachinePopup::update_cloud_devices()
     for (const auto& module : Cloud::modules()) {
         if (module->is_bambu_group())
             continue;
-        const auto devices = module->list_devices(*agent);
+        std::vector<Cloud::Device> devices;
+        try { devices = module->list_devices(*agent); }
+        catch (const std::exception&) {
+            BOOST_LOG_TRIVIAL(warning) << "Device list unavailable: " << module->id();
+            continue;
+        }
         for (const auto& d : devices) {
             const std::string key   = module->id() + ":" + d.id;
             const std::string alias = aliases.count(key) ? aliases[key] : std::string();
-            const std::string plugin = module->plugin_label();
-
-            auto* row = new CloudDevicePanel(m_scrolledWindow, module->id());
-            row->set_data(alias.empty() ? d.name : alias, d.model, plugin, d.online);
-            row->on_edit = [row, model = d.model, plugin, online = d.online, key, save_aliases]() {
-                wxTextEntryDialog dlg(row, _L("Device name"), _L("Rename"), row->GetLabel());
-                if (dlg.ShowModal() != wxID_OK) return;
-                const wxString value = dlg.GetValue();
-                if (value.empty()) return;
-                row->set_data(value.ToUTF8().data(), model, plugin, online);
-                aliases[key] = value.ToUTF8().data();
+            auto* row = new CloudDevicePanel(m_scrolledWindow);
+            const std::string name = alias.empty() ? d.name : alias;
+            row->name_ = from_u8(name);
+            row->detail_ = from_u8(Cloud::subtitle(d.model, module->display_name()));
+            row->state_ = Cloud::activity(d.online, d.task_status);
+            row->selected_ = key == active_cloud_key;
+            row->SetToolTip(from_u8(name + " · " + module->plugin_label() + " · " +
+                (d.online ? d.task_status : "离线")));
+            row->on_edit = [this, name, key, save_aliases]() {
+                Dismiss();
+                wxTextEntryDialog dlg(wxGetApp().mainframe, _L("Device name"), _L("Rename"), from_u8(name));
+                if (dlg.ShowModal() != wxID_OK || dlg.GetValue().empty()) return;
+                aliases[key] = dlg.GetValue().ToStdString(wxConvUTF8);
+                if (key == active_cloud_key) active_cloud_name = aliases[key];
                 save_aliases();
             };
-            row->on_logout = [module]() {
-                const std::string cmd = module->logout_command();
-                if (!cmd.empty())
-                    wxGetApp().handle_web_request(cmd);
+            row->on_logout = [this, module]() {
+                Dismiss();
+                const auto prompt = from_u8("退出" + module->display_name() + "账号？该账号下所有设备将从列表中移除。");
+                if (wxMessageBox(prompt, _L("Log out"), wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION,
+                                 wxGetApp().mainframe) != wxYES) return;
+                const auto cmd = module->logout_command();
+                if (!cmd.empty()) wxGetApp().handle_web_request(cmd);
             };
-            row->on_open = [this, module, d]() {
-                const std::string url = module->open_url(d);
-                if (!url.empty() && on_cloud_open) {
-                    on_cloud_open(wxString::FromUTF8(url.c_str()));
+            row->on_open = [this, module, d, key, name]() {
+                const auto url = module->open_url(d);
+                Dismiss();
+                if (url.empty() || !on_cloud_open) {
+                    wxMessageBox(from_u8(module->display_name() + "控制页尚未就绪，请稍后重试。"),
+                                 _L("Device"), wxOK | wxICON_INFORMATION, wxGetApp().mainframe);
                     return;
                 }
-                const std::string cmd = module->login_command();
-                if (!cmd.empty())
-                    wxGetApp().handle_web_request(cmd);
+                active_cloud_key = key;
+                active_cloud_name = name;
+                on_cloud_open(from_u8(url));
             };
-            m_sizer_cloud_devices->Add(row, 0, wxEXPAND | wxBOTTOM, FromDIP(2));
+            m_sizer_cloud_devices->Add(row, 0, wxEXPAND);
         }
     }
     m_sizer_cloud_devices->Layout();
@@ -841,7 +857,15 @@ void SelectMachinePopup::update_user_devices()
     }
 
     m_bind_machine_list.clear();
-    m_bind_machine_list = dev->get_my_machine_list(dev->get_current_printer_agent_id());
+    // Cloud modules append their own rows below the native and LAN machines.
+    auto all_machines = dev->get_my_machine_list("");
+    for (const auto& it : all_machines) {
+        auto mobj = it.second;
+        if (!mobj) continue;
+        if (!mobj->is_lan_mode_printer() && mobj->printer_agent_id != BBL_PRINTER_AGENT_ID)
+            continue;
+        m_bind_machine_list[it.first] = mobj;
+    }
 
     //sort list
     std::vector<std::pair<std::string, MachineObject*>> user_machine_list;
@@ -886,6 +910,7 @@ void SelectMachinePopup::update_user_devices()
         }
         i++;
         op->update_machine_info(mobj, true);
+        op->show_edit_printer_name(false);
         //set in lan
         if (mobj->is_lan_mode_printer()) {
             if (!mobj->is_online()) {
@@ -1017,9 +1042,12 @@ void SelectMachinePopup::on_dissmiss_win(wxCommandEvent &event)
 
 void SelectMachinePopup::update_machine_list(wxCommandEvent &event)
 {
+    const auto scroll = m_scrolledWindow->GetViewStart();
     update_user_devices();
     update_cloud_devices();
     update_other_devices();
+    m_scrolledWindow->FitInside();
+    m_scrolledWindow->Scroll(scroll.x, scroll.y);
     BOOST_LOG_TRIVIAL(trace) << "SelectMachinePopup update_machine_list end";
 }
 

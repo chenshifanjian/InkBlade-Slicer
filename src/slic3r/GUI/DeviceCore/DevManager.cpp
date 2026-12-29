@@ -726,7 +726,35 @@ namespace Slic3r
         m_restore_last_machine = false; // any selection settles a pending restore_last_machine()
         BOOST_LOG_TRIVIAL(info) << "set_selected_machine=" << dev_id
             << " cur_selected=" << selected_machine;
-        auto my_machine_list = get_my_machine_list(get_current_printer_agent_id());
+
+        // A device may belong to a different printer agent than the one currently live
+        // (e.g. a Bambu cloud printer while the Flashforge preset is active). Find it across
+        // all agents first, and switch the live agent when necessary.
+        auto all_machines = get_my_machine_list("");
+        auto target_it = all_machines.find(dev_id);
+        if (target_it != all_machines.end() && target_it->second) {
+            const std::string target_agent_id = target_it->second->printer_agent_id;
+            const std::string current_agent_id = get_current_printer_agent_id();
+            if (!target_agent_id.empty() && target_agent_id != current_agent_id && m_agent) {
+                const std::string provider = target_agent_id == BBL_PRINTER_AGENT_ID ? BBL_CLOUD_PROVIDER : ORCA_CLOUD_PROVIDER;
+                auto cloud_agent = m_agent->get_cloud_agent(provider);
+                auto new_printer_agent = NetworkAgentFactory::create_printer_agent_by_id(
+                    target_agent_id, cloud_agent, data_dir());
+                if (!new_printer_agent) {
+                    BOOST_LOG_TRIVIAL(error) << "set_selected_machine: failed to create printer agent "
+                                             << target_agent_id << " for dev_id=" << dev_id;
+                    return false;
+                }
+                if (m_agent->get_printer_agent())
+                    m_agent->set_user_selected_machine("");
+                m_agent->set_printer_agent(new_printer_agent);
+                m_agent->start_discovery(true, false);
+                BOOST_LOG_TRIVIAL(info) << "set_selected_machine: switched printer agent to "
+                                        << target_agent_id << " for dev_id=" << dev_id;
+            }
+        }
+
+        auto my_machine_list = get_my_machine_list("");
         auto it = my_machine_list.find(dev_id);
         BOOST_LOG_TRIVIAL(trace) << "Orca diagnostic: set_selected_machine lookup dev_id=" << dev_id
                                 << " found=" << (it != my_machine_list.end())
@@ -859,16 +887,20 @@ namespace Slic3r
     {
         if (selected_machine.empty()) return nullptr;
 
+        auto it = userMachineList.find(selected_machine);
+        if (it != userMachineList.end() && it->second)
+            return it->second;
+
         MachineObject* obj = get_user_machine(selected_machine, GUI::wxGetApp().get_printer_cloud_provider());
         if (obj)
             return obj;
 
         // return local machine has access code
-        auto it = localMachineList.find(selected_machine);
-        if (it != localMachineList.end())
+        auto local_it = localMachineList.find(selected_machine);
+        if (local_it != localMachineList.end())
         {
-            if (it->second->has_access_right())
-                return it->second;
+            if (local_it->second->has_access_right())
+                return local_it->second;
         }
         return nullptr;
     }
@@ -1055,9 +1087,7 @@ namespace Slic3r
             const std::uint64_t generation = j.value("generation", std::uint64_t(0));
 
             if (has_request_context &&
-                (provider != current_provider ||
-                 agent_id != get_current_printer_agent_id() ||
-                 generation != (m_agent ? m_agent->get_user_machine_list_generation() : 0))) {
+                generation != (m_agent ? m_agent->get_user_machine_list_generation() : 0)) {
                 BOOST_LOG_TRIVIAL(debug) << __FUNCTION__ << ": ignoring stale response provider="
                                          << provider << " agent_id=" << agent_id
                                          << " generation=" << generation;
@@ -1159,6 +1189,12 @@ namespace Slic3r
                 std::map<std::string, MachineObject*>::iterator iterat;
                 for (iterat = userMachineList.begin(); iterat != userMachineList.end(); )
                 {
+                    // Keep entries owned by other agents; a refresh reconciles only its own agent.
+                    if (iterat->second && iterat->second->printer_agent_id != agent_id)
+                    {
+                        iterat++;
+                        continue;
+                    }
                     if (new_list.find(iterat->first) == new_list.end())
                     {
                         iterat = userMachineList.erase(iterat);

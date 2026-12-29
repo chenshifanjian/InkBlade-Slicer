@@ -1,4 +1,5 @@
 #include "NetworkAgent.hpp"
+#include "NetworkAgentFactory.hpp"
 
 #include <map>
 #include <memory>
@@ -468,7 +469,7 @@ int NetworkAgent::check_user_task_report(int* task_id, bool* printable, const st
 
 int NetworkAgent::get_user_print_info(unsigned int* http_code, std::string* http_body, const std::string& provider)
 {
-    const std::string request_agent_id = m_printer_agent_id;
+    const std::string request_agent_id = provider == BBL_CLOUD_PROVIDER ? BBL_PRINTER_AGENT_ID : m_printer_agent_id;
     const std::uint64_t request_generation = m_user_machine_list_generation.fetch_add(1) + 1;
     const auto cloud_agent = get_cloud_agent(provider);
     if (!cloud_agent)

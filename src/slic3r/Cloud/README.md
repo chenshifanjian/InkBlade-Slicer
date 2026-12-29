@@ -44,20 +44,20 @@ NetworkAgent / 厂商 worker
 | 方法 | 用途 |
 |---|---|
 | `id()` | 稳定键，如 `bbl` / `snapmaker` / `flashforge` |
-| `display_name()` | 分组标题，如“快造云” |
-| `order()` | 分组顺序 |
+| `display_name()` | 设备来源，如“快造云” |
+| `order()` | 模块顺序 |
 | `is_bambu_group()` | 拓竹设备由 `MachineObject` 提供，不通过 JSON 列表 |
 | `list_devices(NetworkAgent&)` | 返回统一 `Device` 列表 |
-| `open_url(Device)` | 非空则嵌入右侧页；空则走弹窗 |
+| `open_url(Device)` | 非空则嵌入右侧页；空则提示稍后重试 |
 | `login_command()` / `logout_command()` | 登录/退出命令 |
-| `plugin_label()` | 设备行插件说明 |
+| `plugin_label()` | 悬停显示插件说明 |
 
 ## 新增一个厂商
 
 1. 在 `Providers/<Vendor>/` 新建 `*CloudModule.hpp`，继承 `IProviderModule` 或 `AgentBackedModule`。
 2. 在 `Core/CloudModuleRegistry.cpp` 的 `modules()` 注册。
 3. 在 `src/slic3r/CMakeLists.txt` 加源文件（仅当模块有 `.cpp`）。
-4. 不需要改 `SelectMachinePopup`：分组头、组内 sizer、展开/收起、设备行都按注册表生成。
+4. 不需要改 `SelectMachinePopup`：设备行按注册表平铺，共用 drawDeviceRow。
 5. 厂商 worker 脚本下一阶段迁入 `Providers/<Vendor>/worker/`；迁移前仍在 `multicloud/`。
 
 ## 当前边界（未完成的迁移）
@@ -65,8 +65,8 @@ NetworkAgent / 厂商 worker
 - 仍是单个 `libslic3r_gui` 静态库，尚未拆成 `orca_cloud_core` + 各 provider 静态库。
 - 登录面板已迁入各 provider 的 `UI/`，但 `GUI_App` / `WebViewDialog` 仍直接 new 具体面板，尚未通过 UI 工厂完全解耦。
 - `multicloud/cloud_panel.py`、`probe.py`、`snap_pages.py` 还在共享目录，尚未按厂商分目录。
-- Bambu 设备仍来自 `MachineObject`，模块只声明分组；设备控制仍走原生 `NetworkAgent`。
-- 闪铸仍打开云面板弹窗，没有真正的控制页；`getWanDevList` 受 2001 影响。
+- Bambu 设备仍来自 `MachineObject`，模块提供来源名称；设备控制仍走原生 `NetworkAgent`。
+- 闪铸使用 flash_control.py 内嵌控制页；`getWanDevList` 受 2001 影响。
 - 快造 U1 已嵌入右侧页，官方页自带 U1 下拉。
 
 ## 构建

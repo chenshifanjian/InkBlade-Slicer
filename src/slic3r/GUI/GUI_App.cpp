@@ -5557,6 +5557,19 @@ bool GUI_App::is_user_login(const std::string& provider/* = ORCA_CLOUD_PROVIDER*
 
 std::string GUI_App::get_printer_cloud_provider() const
 {
+    // The live printer agent is the source of truth once a device from another provider
+    // has been selected; the preset may still point at the previous agent.
+    if (m_agent) {
+        auto live_agent = m_agent->get_printer_agent();
+        if (live_agent) {
+            const std::string live_id = live_agent->get_agent_info().id;
+            if (live_id == BBL_PRINTER_AGENT_ID) return BBL_CLOUD_PROVIDER;
+            if (live_id == FLASHFORGE_CLOUD_PRINTER_AGENT_ID) return FLASHFORGE_CLOUD_PROVIDER;
+            if (live_id == SNAPMAKER_CLOUD_PRINTER_AGENT_ID) return SNAPMAKER_CLOUD_PROVIDER;
+            return ORCA_CLOUD_PROVIDER;
+        }
+    }
+
     const std::string agent_id = resolve_printer_agent_id(
         preset_bundle ? preset_bundle->printers.get_edited_preset().config.opt_string("printer_agent")
                       : std::string());

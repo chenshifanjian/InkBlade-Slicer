@@ -106,7 +106,8 @@ private:
     ScalableBitmap m_printer_status_lock;
     ScalableBitmap m_printer_in_lan;
 
-    MachineObject *m_info;
+    MachineObject *m_info{nullptr};
+    wxString m_source_line;
 
 protected:
     wxStaticBitmap *m_bitmap_info;
@@ -182,6 +183,7 @@ public:
     void start_ssdp(bool on_off);
     bool was_dismiss() { return m_dismiss; }
     std::function<void(const wxString&)> on_cloud_open;
+    std::string active_cloud_key, active_cloud_name;
 
 private:
     int                               m_my_devices_count{0};

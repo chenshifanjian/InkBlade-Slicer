@@ -283,6 +283,7 @@ void MonitorPanel::init_tabpanel()
         m_web_page = new LazyPage<SidebarPrinterWebView>(m_tabpanel, "device_sidebar_web", -1,
             [this](wxWindow* parent) {
                 auto* view = new SidebarPrinterWebView(parent);
+                if (!m_cloud_web_url.empty()) view->set_dark_mode(true);
                 view->load_agent_url(m_web_url);
                 return view;
             });
@@ -345,6 +346,7 @@ void MonitorPanel::show_cloud_web(const wxString& url)
     if (!m_web_page || url.empty())
         return;
     m_cloud_web_url = url;
+    m_web_url = url;
     auto* view = m_web_page->get();
     if (view) {
         view->set_dark_mode(true);
@@ -363,7 +365,7 @@ void MonitorPanel::set_default()
 {
     obj = nullptr;
     last_conn_type = "undefined";
-    m_cloud_web_url.clear();
+    if (m_select_machine.active_cloud_key.empty()) m_cloud_web_url.clear();
 
     /* reset status panel*/
     m_status_info_panel->set_default();
@@ -449,7 +451,12 @@ void MonitorPanel::on_select_printer(wxCommandEvent& event)
     if (!selected)
         return;
 
+    m_select_machine.active_cloud_key.clear();
+    m_select_machine.active_cloud_name.clear();
     set_default();
+    if (m_tabpanel->GetCurrentPage() == m_web_page)
+        m_tabpanel->SetSelection(0);
+    update_web_tab();
     update_all();
 
     on_machine_selected(dev->get_selected_machine());
@@ -508,6 +515,10 @@ void MonitorPanel::update_all()
     NetworkAgent* m_agent = wxGetApp().getAgent();
     Slic3r::DeviceManager* dev = Slic3r::GUI::wxGetApp().getDeviceManager();
     if (!dev) return;
+    if (!m_select_machine.active_cloud_key.empty() && m_tabpanel->GetCurrentPage() == m_web_page) {
+        m_side_tools->set_current_printer_name(m_select_machine.active_cloud_name);
+        return;
+    }
     obj = dev->get_selected_machine();
 
     if (!obj) {

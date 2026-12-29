@@ -16,6 +16,7 @@ struct Device {
     std::string name;
     std::string model;
     bool        online{false};
+    std::string task_status;
 };
 
 // A provider module owns everything vendor-specific: device discovery, display

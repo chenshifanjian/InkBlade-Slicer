@@ -13,7 +13,7 @@ public:
     std::string display_name() const override { return "快造云"; }
     int         order() const override { return 1; }
 
-    std::string open_url(const Device&) const override {
+    std::string open_url(const Device& device) const override {
         const char* home = std::getenv("HOME");
         if (!home)
             return {};
@@ -28,7 +28,13 @@ public:
             base.pop_back();
         if (base.empty())
             return {};
-        return base + "/web/flutter_web/device_control?locale=zh-CN&dark_model=1";
+        // Keep the requested name in the local fragment, outside HTTP logs.
+        std::string encoded;
+        constexpr char hex[] = "0123456789ABCDEF";
+        for (unsigned char ch : device.name) {
+            encoded += '%'; encoded += hex[ch >> 4]; encoded += hex[ch & 15];
+        }
+        return base + "/web/flutter_web/device_control?locale=zh-CN&dark_model=1#orca=" + encoded;
     }
 
     std::string login_command() const override { return "{\"command\":\"multicloud_snap_devices\"}"; }

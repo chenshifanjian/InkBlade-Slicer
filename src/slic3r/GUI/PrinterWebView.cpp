@@ -1,4 +1,6 @@
 #include "PrinterWebView.hpp"
+#include <fstream>
+#include <sstream>
 
 #include "PrinterWebViewHandler.hpp"
 #include "I18N.hpp"
@@ -514,6 +516,12 @@ void PrinterWebView::OnLoaded(wxWebViewEvent& evt)
             "a{color:#4fd1c5!important}img,video,svg{filter:none!important}';"
             "document.head.appendChild(s);}";
         m_browser->RunScript(js);
+        if (m_agent_view && m_url.StartsWith("http://127.0.0.1:") && m_url.Contains("/web/flutter_web/device_control?")) {
+            std::ifstream input(resources_dir() + "/web/snap-status.js");
+            std::ostringstream script;
+            if (input && (script << input.rdbuf()))
+                m_browser->RunScript(wxString::FromUTF8(script.str().c_str()));
+        }
     }
     if (m_agent_view) {
         if (evt.GetId() == m_browser->GetId() && m_agent_loading) {

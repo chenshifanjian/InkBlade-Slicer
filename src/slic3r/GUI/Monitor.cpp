@@ -78,6 +78,13 @@ public:
     explicit SidebarPrinterWebView(wxWindow* parent) : PrinterWebView(parent, true) {}
 };
 
+// Keep the native status page alive when switching to an embedded provider.
+class DeviceStatusHost final : public wxPanel {
+public:
+    explicit DeviceStatusHost(wxWindow* parent) : wxPanel(parent) { SetSizer(new wxBoxSizer(wxVERTICAL)); }
+    SidebarPrinterWebView* cloud = nullptr;
+};
+
 #define REFRESH_INTERVAL       1000
 
 AddMachinePanel::AddMachinePanel(wxWindow* parent, wxWindowID id, const wxPoint& pos, const wxSize& size, long style, const wxString& name)
@@ -262,11 +269,13 @@ void MonitorPanel::init_tabpanel()
         update_all();
         }, m_tabpanel->GetId());
 
-    m_status_info_panel = new StatusPanel(m_tabpanel);
+    auto* statusHost = new DeviceStatusHost(m_tabpanel);
+    m_status_info_panel = new StatusPanel(statusHost);
+    statusHost->GetSizer()->Add(m_status_info_panel, 1, wxEXPAND);
     // Queued before the page is added, since adding it selects it and runs the handler above,
     // where built() must already be false.
     add_build_steps_of(*m_status_info_panel);
-    m_tabpanel->AddPage(m_status_info_panel, _L("Status"), true);
+    m_tabpanel->AddPage(statusHost, _L("Status"), true);
     // Vendor cloud devices are listed directly under "My Devices" (SelectMachinePopup),
     // so no separate multi-cloud tab is added here.
     add_build_step([this] {
@@ -300,7 +309,7 @@ void MonitorPanel::init_tabpanel()
 
 void MonitorPanel::update_web_tab()
 {
-    if (!m_web_page)
+    if (!m_web_page || !m_cloud_web_url.empty())
         return;
 
     auto& app = wxGetApp();
@@ -314,7 +323,7 @@ void MonitorPanel::update_web_tab()
     const std::string device_id = machine ? machine->get_dev_id() : std::string();
 
     const std::string url_str = machine ? agent->get_printer_web_url(device_id) : std::string();
-    const wxString url = !m_cloud_web_url.empty() ? m_cloud_web_url : wxString::FromUTF8(url_str.c_str());
+    const wxString url = wxString::FromUTF8(url_str.c_str());
 
     if (m_web_agent.lock() != agent || m_web_device_id != device_id) {
         if (auto* view = m_web_page->get())
@@ -343,22 +352,28 @@ PrinterWebView* MonitorPanel::web_view() const
 
 void MonitorPanel::show_cloud_web(const wxString& url)
 {
-    if (!m_web_page || url.empty())
-        return;
+    if (url.empty() || !m_status_info_panel) return;
+    auto* host = static_cast<DeviceStatusHost*>(m_status_info_panel->GetParent());
     m_cloud_web_url = url;
-    m_web_url = url;
-    auto* view = m_web_page->get();
-    if (view) {
-        view->set_dark_mode(true);
-        view->load_agent_url(url);
+    m_tabpanel->SetSelection(PT_STATUS);
+    const int oldWeb = m_tabpanel->FindPage(m_web_page);
+    if (oldWeb != wxNOT_FOUND) {
+        m_tabpanel->RemovePage(oldWeb);
+        m_web_page->Hide();
     }
-    int idx = m_tabpanel->FindPage(m_web_page);
-    if (idx == wxNOT_FOUND) {
-        m_tabpanel->AddPage(m_web_page, _L("Cloud Device"), false);
-        idx = m_tabpanel->FindPage(m_web_page);
+    if (!host->cloud) {
+        host->cloud = new SidebarPrinterWebView(host);
+        host->cloud->set_dark_mode(true);
+        host->GetSizer()->Add(host->cloud, 1, wxEXPAND);
     }
-    if (idx != wxNOT_FOUND)
-        m_tabpanel->SetSelection(idx);
+    m_status_info_panel->Hide();
+    host->cloud->Show(true);
+    host->Layout();
+    host->cloud->load_agent_url(url);
+    m_side_tools->show_status((int)MonitorStatus::MONITOR_NO_PRINTER);
+    last_status = 0;
+    update_all();
+    Layout();
 }
 
 void MonitorPanel::set_default()
@@ -451,6 +466,16 @@ void MonitorPanel::on_select_printer(wxCommandEvent& event)
     if (!selected)
         return;
 
+    if (!m_cloud_web_url.empty()) {
+        auto* host = static_cast<DeviceStatusHost*>(m_status_info_panel->GetParent());
+        if (host->cloud) {
+            host->cloud->Hide();
+            host->cloud->clear_agent_page();
+        }
+        m_status_info_panel->Show(true);
+        host->Layout();
+        m_tabpanel->SetSelection(PT_STATUS);
+    }
     m_select_machine.active_cloud_key.clear();
     m_select_machine.active_cloud_name.clear();
     set_default();
@@ -515,7 +540,7 @@ void MonitorPanel::update_all()
     NetworkAgent* m_agent = wxGetApp().getAgent();
     Slic3r::DeviceManager* dev = Slic3r::GUI::wxGetApp().getDeviceManager();
     if (!dev) return;
-    if (!m_select_machine.active_cloud_key.empty() && m_tabpanel->GetCurrentPage() == m_web_page) {
+    if (!m_select_machine.active_cloud_key.empty()) {
         m_side_tools->set_current_printer_name(m_select_machine.active_cloud_name);
         return;
     }
@@ -554,7 +579,7 @@ void MonitorPanel::update_all()
     show_status(MONITOR_NORMAL);
 
     auto current_page = m_tabpanel->GetCurrentPage();
-    if (current_page == m_status_info_panel) {
+    if (current_page == m_status_info_panel->GetParent()) {
         if (m_status_info_panel->IsShown()) {
             m_status_info_panel->obj = obj;
             m_status_info_panel->m_media_play_ctrl->SetMachineObject(obj);
@@ -622,6 +647,10 @@ bool MonitorPanel::Show(bool show)
         m_refresh_timer->Stop();
     }
     const bool changed = wxPanel::Show(show);
+    if (show && !m_cloud_web_url.empty()) {
+        auto* host = static_cast<DeviceStatusHost*>(m_status_info_panel->GetParent());
+        if (host->cloud) host->cloud->Show(true);
+    }
     if (show)
         update_web_tab();
     // A parent becoming visible does not call Show() on its children. The web view
@@ -736,7 +765,7 @@ void MonitorPanel::jump_to_Rack()
     }
 
     auto page = m_tabpanel->GetCurrentPage();
-    if (page && page != m_status_info_panel) {
+    if (page && page != m_status_info_panel->GetParent()) {
         m_tabpanel->SetSelection(PT_STATUS);
     }
 

@@ -16,6 +16,11 @@
 <script type="text/javascript" src="../include/swiper/swiper-bundle.min.js"></script>
 <script type="text/javascript" src="../include/i18n.js"></script>		
 	
+<script src="js/accounts/core.js"></script>
+<script src="js/accounts/orca.js"></script>
+<script src="js/accounts/bambu.js"></script>
+<script src="js/accounts/flashforge.js"></script>
+<script src="js/accounts/snapmaker.js"></script>
 <script type="text/javascript" src="js/home.js"></script>
 </head>
 <body class="thin-scroll" onLoad="OnInit()">
@@ -82,7 +87,7 @@
 			</div>
 
 			<div id="FlashforgeCloudBody" class="Expanded">
-				<div id="FlashforgeAccount" class="AccountRow AccountRowCompact" tabindex="0" role="button" aria-pressed="false"
+				<div id="FlashforgeAccount" class="AccountRow AccountRowCompact" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false" aria-pressed="false"
 					 onClick="OnAccountRowClick('flashforge')">
 					<span class="AccountAvatar">
 						<img id="FlashforgeAvatarIcon" class="AccountAvatarImg" alt="" onerror="OnAvatarLoadError(this)" />
@@ -110,7 +115,7 @@
 			</div>
 
 			<div id="SnapmakerCloudBody" class="Expanded">
-				<div id="SnapmakerAccount" class="AccountRow AccountRowCompact" tabindex="0" role="button" aria-pressed="false"
+				<div id="SnapmakerAccount" class="AccountRow AccountRowCompact" tabindex="0" role="button" aria-haspopup="true" aria-expanded="false" aria-pressed="false"
 					 onClick="OnAccountRowClick('snapmaker')">
 					<span class="AccountAvatar">
 						<img id="SnapmakerAvatarIcon" class="AccountAvatarImg" alt="" onerror="OnAvatarLoadError(this)" />

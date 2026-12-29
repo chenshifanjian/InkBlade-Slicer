@@ -23,8 +23,8 @@ class CloudTest(unittest.TestCase):
         import pathlib
         root = pathlib.Path(__file__).parents[1]
         cpp = (root/'src/slic3r/GUI/WebViewDialog.cpp').read_text(encoding='utf8')
-        flash = (root/'src/slic3r/GUI/FlashPane.hpp').read_text(encoding='utf8')
-        snap = (root/'src/slic3r/GUI/SnapPane.hpp').read_text(encoding='utf8')
+        flash = (root/'src/slic3r/Cloud/Providers/Flashforge/UI/FlashPane.hpp').read_text(encoding='utf8')
+        snap = (root/'src/slic3r/Cloud/Providers/Snapmaker/UI/SnapPane.hpp').read_text(encoding='utf8')
         self.assertIn('SetFlashforgeLoginInfo', cpp)
         self.assertIn('SetSnapmakerLoginInfo', cpp)
         self.assertIn('auth_changed', flash)

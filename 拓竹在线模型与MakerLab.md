@@ -109,18 +109,20 @@ mv "$O/Snapmaker.opc" "$BK/Snapmaker.opc.retired"
 rm -f ~/.config/OrcaSlicer-MultiCloud/system/Snapmaker.opc
 ```
 
-**验证**
+**验收更正**：复制文件不等于成功加载。首次迁移只核对了目录，应用内部日志实际报错。上面的复制命令只是历史记录，不可直接部署。以以下离线修复和双界面验收为准。
 
-- Orca 启动后把 vendor 完整镜像到 `~/.config/OrcaSlicer-MultiCloud/system/`：`Snapmaker.json`（与 resources 中 `cmp` 一致）+ `Snapmaker/{machine:119, filament:396, process:112}`，目录时间戳就是本次启动时间 —— 说明解析与安装都通过。
-- 机型 19 个：A250/A250 BKit/Dual（含 QS+B Kit、QSKit）、A350 同系列、J1、Artisan、**U1**；封面 19 张齐全，`Snapmaker U1_cover.png` 在位。
-- 启动日志无 error / 无 vendor 加载失败提示。
-- `Snapmaker.opc` 不再生成（目录式 vendor 直接读目录，与 BBL 那种"从 .opc 重建"不同）—— 不是故障。
+### 离线复现：Snapmaker 02.03.11.00
 
-**注意**
+在仓库根目录执行，`BEFORE` 指迁移前未补 ID 的纯快造目录（直接含 filament/），`DEPLOYED` 指修复后同版的纯快造目录。不要传入用户配置目录或整个备份根目录。
 
-- `fdm_a400` / `fdm_common` / `fdm_klipper` / `fdm_linear2` / `fdm_toolchanger` 是机型族定义，不是可选机型；可选机型以带喷嘴变体的 `Snapmaker X (0.4 nozzle)` 为准。
-- 迁移前 `Snapmaker.opc` 里那段历史耗材名会被新 vendor 的 396 个 filament 取代；快造云模块只按机型名匹配设备（`Snapmaker U1` 等），名称未变，不受影响。
-- 回退：把 `backup-snapmaker.175426/` 里的 `Snapmaker/`、`Snapmaker.opc` 拷回，删 `Snapmaker.json` 与 `system/Snapmaker*` 后重启。
+```bash
+python3 -B scripts/stage_snapmaker_ids.py "$BEFORE"
+work=$(mktemp -d)
+python3 -B scripts/stage_snapmaker_ids.py "$BEFORE" --output "$work/Snapmaker"
+python3 -B tests/check_snapmaker_ids.py "$BEFORE" "$DEPLOYED"
+```
+
+默认预览，不修改原目录。输出必须是新目录；脚本不安装、不勾选机型，不处理同级 Snapmaker.json。仅验证上述版本；更新时另核对清单、素材和目标耗材库。此次离线回放补 140 条，658 个文件与部署版逐字节一致，重复运行无新增，拒绝覆盖已有目录。保留成套的上一个可用包用于回滚；故障样本只用来复现。
 
 ## 选择打印机与系统预设（更正，2026-12-30）
 

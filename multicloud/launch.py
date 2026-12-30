@@ -16,6 +16,10 @@ def main():
         os.environ['LANG'] = 'zh_CN.UTF-8'
         os.environ['LC_MESSAGES'] = 'zh_CN.UTF-8'
     os.environ.setdefault('GDK_SCALE','2')
+    # The slicer runs TBB worker threads that each get a glibc malloc arena; the default
+    # per-core arenas keep tens to hundreds of MiB mapped after startup (measured peak
+    # ~1.7 GiB settling to ~0.57 GiB). Two arenas are plenty for this thread profile.
+    os.environ.setdefault('MALLOC_ARENA_MAX', '2')
     os.chdir(runtime)
     os.execv(binary,[str(binary),'--datadir',str(data)])
 

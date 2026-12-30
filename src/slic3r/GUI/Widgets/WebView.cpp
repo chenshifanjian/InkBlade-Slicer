@@ -47,6 +47,31 @@
 #include <wx/versioninfo.h>
 
 namespace fs = boost::filesystem;
+#ifdef __linux__
+// WKWebView equivalent is handled by the WebKitGTK crash handler below. At most three reload
+// attempts per view: a page that keeps killing its web process must not become a reload loop.
+static void webview_web_process_terminated(gpointer /*web_view*/, gint reason, gpointer user_data)
+{
+    auto *view = static_cast<wxWebView *>(user_data);
+    if (!view)
+        return;
+    auto *native = view->GetNativeBackend();
+    if (!native)
+        return;
+    int attempts = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(native), "orca-webview-recoveries")) + 1;
+    g_object_set_data(G_OBJECT(native), "orca-webview-recoveries", GINT_TO_POINTER(attempts));
+    BOOST_LOG_TRIVIAL(warning) << "WebView: web process terminated (reason " << reason << ", recovery attempt " << attempts << ")";
+    if (attempts > 3)
+        return;
+    const wxString url = view->GetCurrentURL();
+    if (url.empty())
+        return;
+    view->CallAfter([view, url]() {
+        if (!view->IsBeingDeleted())
+            view->LoadURL(url);
+    });
+}
+#endif
 #if defined(__WIN32__) || defined(__WXMAC__)
 #include "wx/private/jsscriptwrapper.h"
 #endif
@@ -411,6 +436,10 @@ wxWebView* WebView::CreateWebView(wxWindow * parent, wxString const & url)
         webView->Create(parent, wxID_ANY, url2, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
 #ifdef __linux__
         webView->SetUserAgent(WebView::UserAgent());
+        // A crashed web process (OOM, GPU reset, a bad page) leaves the WebKitGTK view blank for
+        // the rest of the session. Reload the last committed URL so the pane recovers on its own.
+        if (auto* wk_view = static_cast<WebKitWebView*>(webView->GetNativeBackend()))
+            g_signal_connect(wk_view, "web-process-terminated", G_CALLBACK(webview_web_process_terminated), webView);
 #else
         webView->SetUserAgent(wxString::Format("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) BBL-Slicer/v%s (%s) BBL-Language/%s",
                                                Slic3r::GUI::wxGetApp().get_bbl_client_version(), Slic3r::GUI::wxGetApp().dark_mode() ? "dark" : "light", language_code.mb_str()));

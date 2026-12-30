@@ -28,6 +28,14 @@
 #include "slic3r/Utils/CloudDeleteQueue.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
 #include "GUI_Init.hpp"
+#ifdef __linux__
+#include <csignal>
+#include <cstdio>
+#include <cstring>
+#include <execinfo.h>
+#include <fcntl.h>
+#include <unistd.h>
+#endif
 #include "GUI_ObjectList.hpp"
 #include "slic3r/GUI/UserManager.hpp"
 #include "slic3r/GUI/TaskManager.hpp"
@@ -374,6 +382,44 @@ namespace Slic3r {
 namespace GUI {
 
 class MainFrame;
+
+#ifdef __linux__
+// Last-resort crash record: a fatal signal appends a backtrace to <data_dir>/crash-<pid>.log so
+// a field crash leaves something to read. Handler body sticks to async-signal-safe calls.
+static char s_orca_crash_log[512] = {};
+
+static void orca_fatal_signal_handler(int sig)
+{
+    char header[64];
+    const int len = std::snprintf(header, sizeof header, "\n=== fatal signal %d ===\n", sig);
+    if (s_orca_crash_log[0] != '\0') {
+        const int fd = ::open(s_orca_crash_log, O_WRONLY | O_CREAT | O_APPEND, 0600);
+        if (fd >= 0) {
+            if (len > 0)
+                (void) ::write(fd, header, static_cast<size_t>(len));
+            void *frames[64];
+            const int count = ::backtrace(frames, 64);
+            ::backtrace_symbols_fd(frames, count, fd);
+            ::close(fd);
+        }
+    }
+    ::signal(sig, SIG_DFL);
+    ::raise(sig);
+}
+
+static void install_orca_fatal_handlers(const std::string &dir)
+{
+    std::snprintf(s_orca_crash_log, sizeof s_orca_crash_log, "%s/crash-%d.log", dir.c_str(), static_cast<int>(::getpid()));
+    for (int sig : { SIGSEGV, SIGABRT, SIGBUS }) {
+        struct sigaction sa;
+        std::memset(&sa, 0, sizeof sa);
+        sa.sa_handler = orca_fatal_signal_handler;
+        sigemptyset(&sa.sa_mask);
+        sa.sa_flags = SA_RESETHAND | SA_NODEFER;
+        ::sigaction(sig, &sa, nullptr);
+    }
+}
+#endif
 
 namespace {
 // Copies the updater helper into its cache; defined with the updater below. Declared
@@ -3544,6 +3590,9 @@ bool GUI_App::on_init_inner()
         }
 
         BOOST_LOG_TRIVIAL(info) << "begin to show the splash screen...";
+#ifdef __linux__
+        install_orca_fatal_handlers(data_dir());
+#endif
         //BBS use BBL splashScreen
         const wxSize splash_size = wxWindow::FromDIP(wxSize(480, 480), nullptr);
         SplashArt    art;

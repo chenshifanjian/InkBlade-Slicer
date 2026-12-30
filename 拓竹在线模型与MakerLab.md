@@ -122,39 +122,10 @@ rm -f ~/.config/OrcaSlicer-MultiCloud/system/Snapmaker.opc
 - 迁移前 `Snapmaker.opc` 里那段历史耗材名会被新 vendor 的 396 个 filament 取代；快造云模块只按机型名匹配设备（`Snapmaker U1` 等），名称未变，不受影响。
 - 回退：把 `backup-snapmaker.175426/` 里的 `Snapmaker/`、`Snapmaker.opc` 拷回，删 `Snapmaker.json` 与 `system/Snapmaker*` 后重启。
 
-## 修复：换完 vendor 后"只剩拓竹和快造"（2026-12-30 18:04）
+## 选择打印机与系统预设（更正，2026-12-30）
 
-**症状**：两次 vendor 迁移后重启，机型选择器里除拓竹、快造外全部消失，用户报告"别的打印机用不了了"。
+废止 b988a5e8 的批量勾选方案。models 是用户选择，不是可选目录。Snapmaker 02.03.11.00 的 140 条实例缺少有效 filament_id，首处报错 Generic ASA @U1 0.4 nozzle。某一家加载失败使 InstallOps 拒绝全量目录，WebGuideDialog 回退到只能看到两个 JSON 包的路径。system 目录出现文件并不代表安装成功。
 
-**根因**（源码，不是猜）：
+迁移先在临时副本用 scripts/orca_profile_tool.py 的 resolve_triple 和 generate_filament_id 对继承后仍缺 ID 的实例补值，不重写已有 ID。正常退出后备份并替换快造包，移走旧快造系统副本和向导缓存，重启验证。回退用备份恢复原包及对应系统副本，不要覆盖后续用户选择。
 
-`PresetUpdater::priv::check_installed_vendor_profiles()`（`src/slic3r/Utils/PresetUpdater.cpp:1075`）对 `resources/profiles` 里每个 vendor 判断：
-
-```cpp
-const auto enabled_vendors = app_config->vendors();            // = conf 的 models 列表
-const auto is_vendor_enabled = is_vendor_wanted(enabled_vendors, {}, vendor_name);
-if (is_vendor_installed(vendor_name)) {
-    if (is_vendor_enabled) { /* 版本新则重装 */ }
-    else { remove_installed_vendor(vendor_name); }             // ← 删掉 system 里的缓存
-}
-```
-
-而 `AppConfig::vendors()` 来自 conf 的 `models` 数组 —— **只有选中过机型才会写进去**（`AppConfig.cpp:917` 解析 `MODELS_STR`）。实测当时 `models` 只有 7 条（BBL 6 + Snapmaker 1），于是其余 68 家被判定"未使用"，`system/` 里它们的 opc 被清空，只剩 5 个。
-
-**修复**：`multicloud/restore_vendors.py` 为每个厂商补一条 models 记录（`model` 取该厂商第一张封面名，`nozzle_diameter` 填 `0.4`），让它们保持"已启用"。Orca 下次启动会自己把 opc 装回 `system/`。
-
-```bash
-python3 multicloud/restore_vendors.py            # 幂等，改前自动备份 conf
-```
-
-**修复结果**
-
-- `models` 由 7 条 / 2 家 → **76 条 / 71 家**。
-- 重启后 Orca 主动安装：`system/` 里 **68 个 opc 的时间戳是 18:04**（本次启动），总数 **72 个**（含 BBL、Snapmaker、Custom、Flashforge、OrcaFilamentLibrary）。
-- 本次换过的新配置未受影响：`system/BBL.opc` 仍是 17:46 那份（`P3C` 引用 660），`system/Snapmaker.json` + `Snapmaker/{machine:119}` 仍是 17:54 那份。
-- 日志无 error（仅 MESA 的 dri2 警告）。
-
-**注意**
-
-- `model` 用封面名推断，可能与官方 model 名在大小写/空格上有差异。这只影响"恢复上次选中的机型"，不影响机型列表本身（选择器按已安装 vendor 的 preset 列出全部机型，不按 models 过滤 —— BBL 只有 6 条 models 却显示 16 个机型即为证）；用户真正选中某机型后 Orca 会写入准确记录。
-- 以后重装、清 presets、或再换 vendor，只要出现"厂商变少"，先跑这个脚本再重启。
+实测：全量向导 72 项（含自定义）、478 个机型条目；已选下拉独立，只有 8 个机型。未测试实体打印。

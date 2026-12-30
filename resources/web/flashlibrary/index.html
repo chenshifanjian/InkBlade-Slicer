@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>闪铸工坊</title>
+<style>
+:root{
+  --bg:#1b1b1d; --panel:#232326; --panel-2:#2a2a2e; --line:#35353b;
+  --fg:#ececf0; --fg-2:#a8a8b3; --fg-3:#77777f;
+  --accent:#3b7cff; --accent-h:#5a92ff; --card:#232326; --hover:#2d2d32;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:var(--bg); color:var(--fg); overflow:hidden;
+  font:13px/1.5 "Segoe UI","Noto Sans CJK SC","PingFang SC",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased; cursor:default;
+}
+#app{display:flex;flex-direction:column;height:100%}
+
+.bar{display:flex;align-items:center;gap:12px;padding:12px 18px;
+  border-bottom:1px solid var(--line);background:var(--panel);flex:0 0 auto;flex-wrap:wrap}
+.title{font-size:15px;font-weight:600;letter-spacing:.3px;white-space:nowrap}
+.title small{color:var(--fg-3);font-weight:400;font-size:11px;margin-left:6px}
+.search{position:relative;flex:1;min-width:200px;max-width:460px}
+.search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:.5}
+.search input{width:100%;height:34px;padding:0 12px 0 32px;border-radius:8px;
+  background:var(--panel-2);border:1px solid var(--line);color:var(--fg);font:inherit;outline:none;
+  transition:border-color .15s,background .15s}
+.search input:focus{border-color:var(--accent);background:#1f1f22}
+.search input::placeholder{color:var(--fg-3)}
+.tabs{display:flex;gap:4px;background:var(--panel-2);padding:3px;border-radius:9px}
+.tabs button{border:0;background:transparent;color:var(--fg-2);font:inherit;
+  padding:6px 13px;border-radius:6px;cursor:pointer;transition:.15s;white-space:nowrap}
+.tabs button:hover{color:var(--fg)}
+.tabs button.on{background:var(--hover);color:var(--fg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.spacer{flex:1}
+.count{color:var(--fg-3);font-size:11px;white-space:nowrap}
+
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:16px 18px 40px}
+.scroll::-webkit-scrollbar{width:10px}
+.scroll::-webkit-scrollbar-thumb{background:#3a3a41;border-radius:6px;border:2px solid var(--bg)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(196px,1fr))}
+.card{background:var(--card);border:1px solid transparent;border-radius:11px;
+  overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s,background .12s}
+.card:hover{background:var(--hover);border-color:var(--line);transform:translateY(-2px)}
+.thumb{position:relative;aspect-ratio:1/1;background:#151517;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .3s}
+.thumb img.ok{opacity:1}
+.thumb .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#3d3d45}
+.meta{padding:9px 10px 11px}
+.name{font-size:12.5px;font-weight:600;line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:34px}
+.author{display:flex;align-items:center;gap:5px;margin-top:6px;color:var(--fg-3);font-size:11px;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.author img{width:16px;height:16px;border-radius:50%;flex:0 0 auto;object-fit:cover;background:#333}
+.stats{display:flex;gap:12px;margin-top:7px;color:var(--fg-3);font-size:10.5px}
+.stats b{color:var(--fg-2);font-weight:600}
+.empty{padding:80px 0;text-align:center;color:var(--fg-3)}
+.empty .big{font-size:15px;color:var(--fg-2);margin-bottom:6px}
+.spin{width:22px;height:22px;border:2px solid var(--line);border-top-color:var(--accent);
+  border-radius:50%;animation:sp .7s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+.mask{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;
+  align-items:center;justify-content:center;z-index:50;padding:28px}
+.mask.on{display:flex}
+.sheet{width:min(980px,100%);max-height:100%;background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.55);overflow:hidden;
+  display:flex;flex-direction:column;position:relative;animation:pop .16s ease-out}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1}}
+.sheet .x{position:absolute;top:12px;right:12px;width:30px;height:30px;border-radius:50%;
+  background:rgba(0,0,0,.45);border:0;color:#fff;font-size:16px;cursor:pointer;line-height:1;z-index:3}
+.sheet .x:hover{background:rgba(0,0,0,.7)}
+.body{display:flex;overflow:hidden;flex:1;min-height:0}
+.left{flex:0 0 44%;background:#151517;display:flex;align-items:center;justify-content:center;
+  position:relative;border-right:1px solid var(--line);padding:10px}
+.left img.big{width:100%;height:100%;object-fit:contain}
+.thumbs{position:absolute;bottom:8px;left:0;right:0;display:flex;gap:6px;justify-content:center;padding:0 12px}
+.thumbs button{width:42px;height:42px;padding:0;border-radius:7px;overflow:hidden;cursor:pointer;
+  border:2px solid transparent;background:#000;opacity:.7}
+.thumbs button.on{border-color:var(--accent);opacity:1}
+.thumbs img{width:100%;height:100%;object-fit:cover}
+.right{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--panel)}
+.right .pad{padding:20px 22px 4px;overflow-y:auto;flex:1;min-height:0}
+.right .pad::-webkit-scrollbar{width:9px}
+.right .pad::-webkit-scrollbar-thumb{background:#3a3a41;border-radius:6px}
+.right h2{margin:0 0 8px;font-size:17px;line-height:1.35;font-weight:700;padding-right:34px}
+.by{display:flex;align-items:center;gap:7px;color:var(--fg-2);font-size:12px;margin-bottom:12px}
+.by img{width:20px;height:20px;border-radius:50%;object-fit:cover;background:#333}
+.desc{color:var(--fg-2);font-size:12px;line-height:1.7;margin-bottom:16px;
+  display:-webkit-box;-webkit-line-clamp:8;-webkit-box-orient:vertical;overflow:hidden}
+.sect{font-size:10.5px;font-weight:700;color:var(--fg-3);letter-spacing:.7px;margin:16px 0 8px}
+.dev{font-size:10.5px;font-weight:600;color:var(--accent);letter-spacing:.3px;
+  margin:10px 0 6px;padding-left:1px}
+.prof{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line);
+  border-radius:9px;margin-bottom:7px;cursor:pointer;transition:.13s;background:var(--panel-2)}
+.prof:hover{background:var(--hover)}
+.prof.on{border-color:var(--accent);background:rgba(59,124,255,.09)}
+.prof .dot{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--fg-3);flex:0 0 auto}
+.prof.on .dot{border-color:var(--accent);border-width:4px}
+.prof .n{font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof .s{font-size:10px;color:var(--fg-3);margin-top:2px}
+.foot{flex:0 0 auto;padding:12px 22px;border-top:1px solid var(--line);background:var(--panel);
+  display:flex;align-items:center;gap:12px}
+.btn{margin-left:auto;height:36px;padding:0 22px;border:0;border-radius:9px;background:var(--accent);
+  color:#fff;font:inherit;font-weight:700;font-size:13px;cursor:pointer;transition:background .15s;white-space:nowrap}
+.btn:hover{background:var(--accent-h)}
+.btn:disabled{background:#3a3a41;color:var(--fg-3);cursor:not-allowed}
+.hint{color:var(--fg-3);font-size:10.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:52%}
+
+#toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(14px);
+  background:rgba(20,20,22,.96);border:1px solid var(--line);color:var(--fg);
+  padding:9px 16px;border-radius:9px;font-size:12px;opacity:0;transition:.22s;pointer-events:none;z-index:80;
+  max-width:70%;box-shadow:0 8px 26px rgba(0,0,0,.5)}
+#toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+#toast.err{border-color:#b4534e;color:#f0c9c6}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <div class="title">闪铸工坊<small>Voxelshare 在线模型</small></div>
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a8a8b3" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" placeholder="搜索 3D 模型…" autocomplete="off" spellcheck="false">
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-type="recommend" class="on">推荐</button>
+      <button data-type="hot">近期热门</button>
+    </div>
+    <div class="tabs" id="cats"></div>
+    <div class="spacer"></div>
+    <div class="count" id="count"></div>
+  </div>
+  <div class="scroll" id="scroll"><div class="grid" id="grid"></div></div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="sheet">
+    <button class="x" id="x" aria-label="关闭">✕</button>
+    <div class="body">
+      <div class="left"><img class="big" id="big" alt=""><div class="thumbs" id="thumbs"></div></div>
+      <div class="right">
+        <div class="pad">
+          <h2 id="dtitle"></h2>
+          <div class="by"><img id="davatar" alt=""><span id="dauthor"></span><span id="dstats" style="color:var(--fg-3)"></span></div>
+          <div class="desc" id="ddesc"></div>
+          <div class="sect">打印配置</div>
+          <div id="profs"></div>
+        </div>
+        <div class="foot">
+          <span class="hint" id="hint"></span>
+          <button class="btn" id="open">下载并打开</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast"></div>
+
+<script>
+(function(){
+  "use strict";
+  var API = 'https://api.voxelshare.com/api/v3';
+  var PS = 30;
+  // Vendor categories are served in English; the surrounding UI is Chinese.
+  var CAT_ZH = {6:'艺术',85:'玩具与游戏',53:'家用',15:'服装与角色扮演',1:'打印机配件',
+                70:'微缩模型',79:'工具与收纳',43:'爱好与 DIY',96:'小工具',29:'时尚与珠宝',
+                21:'教育',113:'其他'};
+  var HIDDEN_CATS = {113:1};
+
+  function $(s){ return document.querySelector(s); }
+  // Everything below comes from an untrusted API; nothing is meant to be markup.
+  function esc(s){
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function num(n){ n = n || 0; return n >= 10000 ? (n/10000).toFixed(1) + 'w' : n; }
+  function uuid(){
+    if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+    return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, function(c){
+      var r = Math.random()*16|0, v = c === 'x' ? r : (r & 0x3 | 0x8);
+      return v.toString(16);
+    });
+  }
+  function did(){
+    try {
+      var v = localStorage.getItem('flashDid');
+      if (v) return v;
+      v = uuid();
+      localStorage.setItem('flashDid', v);
+      return v;
+    } catch (e) { return uuid(); }
+  }
+
+  var state = {type:'recommend', cat:'', q:'', page:1, items:[], more:false, busy:false,
+               cur:null, prof:null, prefix:''};
+
+  /* ---------- 原生桥 ---------- */
+  function bridge(payload){
+    try{
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.orcaFlashLib)
+        return window.webkit.messageHandlers.orcaFlashLib.postMessage(JSON.stringify(payload));
+    }catch(e){}
+    return false;
+  }
+  var toastTimer = null;
+  window.flashToast = function(text, isError){
+    var t = $('#toast');
+    t.textContent = text;
+    t.className = 'on' + (isError ? ' err' : '');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function(){ t.className = ''; }, 4200);
+  };
+
+  /* ---------- 数据 ---------- */
+  function api(path, opt){
+    return fetch(API + path, opt).then(function(r){
+      return r.json().catch(function(){ throw new Error('响应格式异常'); });
+    }).then(function(j){
+      if (j.code !== 0) throw new Error(j.msg || ('HTTP ' + j.code));
+      return j.data;
+    });
+  }
+  function listBody(page){
+    var b = {requestId: uuid(), pageNumber: page, pageSize: PS,
+             type: state.type, categoryId: state.cat, did: did(), pageId: 'model-recommend'};
+    if (state.q) b.keyword = state.q;
+    return b;
+  }
+  function loadList(page){
+    return api('/model/recommend', {
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body: JSON.stringify(listBody(page))
+    });
+  }
+
+  function card(m){
+    var img = m.mainImage && m.mainImage.url ? m.mainImage.url : '';
+    var av = m.creator && m.creator.avatar ? m.creator.avatar : '';
+    var who = m.creator && m.creator.nickname ? m.creator.nickname : '';
+    return '<div class="card" data-id="' + esc(m.modelId) + '">' +
+      '<div class="thumb">' +
+        '<div class="ph"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/></svg></div>' +
+        '<img data-src="' + esc(img) + '" alt="">' +
+      '</div>' +
+      '<div class="meta">' +
+        '<div class="name">' + esc(m.modelName || '') + '</div>' +
+        '<div class="author">' + (av ? '<img data-src="' + esc(av) + '" alt="">' : '') +
+          '<span>' + esc(who) + '</span></div>' +
+        '<div class="stats"><span>♥ <b>' + num(m.likeCount) + '</b></span><span>⤓ <b>' + num(m.downloadCount) + '</b></span></div>' +
+      '</div></div>';
+  }
+
+  function hydrate(root){
+    var imgs = root.querySelectorAll('img[data-src]');
+    for (var i = 0; i < imgs.length; i++){
+      (function(img){
+        img.src = img.dataset.src;
+        img.onload = function(){ img.className = 'ok'; };
+        img.onerror = function(){ img.style.opacity = 0; };
+      })(imgs[i]);
+    }
+  }
+
+  function render(reset){
+    var g = $('#grid');
+    if (!state.items.length){
+      g.innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="big">没有找到模型</div>' +
+        (state.q ? '换个关键词试试' : '这个分类下暂时没有内容') + '</div>';
+      $('#count').textContent = '';
+      return;
+    }
+    var html = '';
+    for (var i = 0; i < state.items.length; i++) html += card(state.items[i]);
+    g.innerHTML = html;
+    hydrate(g);
+    $('#count').textContent = state.items.length + (state.more ? '+' : '');
+    if (reset) $('#scroll').scrollTop = 0;
+  }
+
+  function load(reset){
+    if (state.busy) return;
+    if (reset){
+      state.page = 1; state.items = []; state.more = false;
+      $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="spin"></div></div>';
+      $('#count').textContent = '';
+    }
+    state.busy = true;
+    var page = state.page;
+    loadList(page).then(function(d){
+      var L = (d && d.items ? d.items : []).map(function(w){ return w.itemData || w; })
+                                            .filter(function(m){ return m && m.modelId; });
+      state.items = reset ? L : state.items.concat(L);
+      state.more = !!(d && d.hasMore);
+      state.page = page + 1;
+      render(reset);
+    }).catch(function(e){
+      if (reset)
+        $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="big">加载失败</div>' + esc(e.message) + '</div>';
+      else window.flashToast && window.flashToast('加载更多失败：' + e.message, true);
+    }).then(function(){ state.busy = false; });
+  }
+
+  $('#scroll').addEventListener('scroll', function(e){
+    var el = e.target;
+    if (el.scrollTop + el.clientHeight > el.scrollHeight - 600) load(false);
+  });
+
+  /* ---------- 分类 ---------- */
+  function paintCats(){
+    var picked = state.cat;
+    var html = '<button data-cat="" class="' + (picked ? '' : 'on') + '">全部</button>';
+    for (var i = 0; i < state.cats.length; i++){
+      var c = state.cats[i];
+      if (HIDDEN_CATS[c.id]) continue;
+      html += '<button data-cat="' + c.id + '" class="' + (String(picked) === String(c.id) ? 'on' : '') + '">' +
+              esc(CAT_ZH[c.id] || c.name) + '</button>';
+    }
+    $('#cats').innerHTML = html;
+  }
+  $('#cats').addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    state.cat = b.dataset.cat;
+    paintCats();
+    load(true);
+  });
+
+  var timer = null;
+  $('#q').addEventListener('input', function(e){
+    clearTimeout(timer);
+    var v = e.target.value.trim();
+    timer = setTimeout(function(){
+      if (v !== state.q){ state.q = v; load(true); }
+    }, 320);
+  });
+  $('#tabs').addEventListener('click', function(e){
+    var b = e.target.closest('button'); if (!b) return;
+    var kids = $('#tabs').children;
+    for (var i = 0; i < kids.length; i++) kids[i].classList.toggle('on', kids[i] === b);
+    state.type = b.dataset.type;
+    load(true);
+  });
+
+  /* ---------- 详情 ---------- */
+  $('#grid').addEventListener('click', function(e){
+    var c = e.target.closest('.card'); if (!c) return;
+    openDetail(c.dataset.id);
+  });
+
+  function openDetail(id){
+    $('#mask').classList.add('on');
+    $('#big').src = ''; $('#dtitle').textContent = '加载中…';
+    $('#profs').innerHTML = '<div class="spin" style="margin:22px auto"></div>';
+    $('#ddesc').textContent = ''; $('#thumbs').innerHTML = '';
+    $('#open').disabled = true; $('#hint').textContent = '';
+    $('#davatar').src = ''; $('#dauthor').textContent = ''; $('#dstats').textContent = '';
+    state.cur = null; state.prof = null;
+    api('/model/detail?id=' + encodeURIComponent(id)).then(function(d){
+      showDetail(d);
+      // Configs and source files are separate calls; a failure in either must not
+      // blank out what we already have.
+      return api('/model/detail/print_configs?modelId=' + encodeURIComponent(id)).then(function(c){
+        var cfgs = (c && c.items) || [];
+        if (cfgs.length) return showConfigs(cfgs);
+        return api('/model/detail/source_files?modelId=' + encodeURIComponent(id)).then(function(f){
+          var files = (f && f.items) || [];
+          showFiles(files);
+        });
+      }).catch(function(err){
+        $('#profs').innerHTML = '<div style="color:var(--fg-3);font-size:11.5px">配置加载失败：' + esc(err.message) + '</div>';
+      });
+    }).catch(function(err){
+      $('#profs').innerHTML = '<div class="empty" style="padding:20px 0"><div class="big">详情加载失败</div>' + esc(err.message) + '</div>';
+    });
+  }
+
+  function showDetail(d){
+    state.cur = d;
+    $('#dtitle').textContent = d.modelName || '';
+    $('#davatar').src = (d.creator && d.creator.avatar) || '';
+    $('#dauthor').textContent = (d.creator && d.creator.nickname) || '';
+    $('#dstats').textContent = '♥ ' + num(d.likeCount) + ' · ⤓ ' + num(d.downloadCount) +
+                               ' · ★ ' + num(d.collectCount);
+    var desc = String(d.content || d.originalContent || '')
+      .replace(/<[^>]*>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();
+    $('#ddesc').textContent = desc || (d.brief || '（作者未填写说明）');
+
+    var imgs = (d.images || []).map(function(x){ return x && x.url; }).filter(Boolean);
+    if (d.mainImage && d.mainImage.url && imgs.indexOf(d.mainImage.url) < 0) imgs.unshift(d.mainImage.url);
+    $('#big').src = imgs[0] || '';
+    var html = '';
+    for (var i = 0; i < Math.min(imgs.length, 8); i++)
+      html += '<button data-src="' + esc(imgs[i]) + '"' + (i === 0 ? ' class="on"' : '') + '>' +
+              '<img src="' + esc(imgs[i]) + '" alt=""></button>';
+    $('#thumbs').innerHTML = html;
+    $('#thumbs').onclick = function(ev){
+      var b = ev.target.closest('button'); if (!b) return;
+      $('#big').src = b.dataset.src;
+      var kids = $('#thumbs').children;
+      for (var i = 0; i < kids.length; i++) kids[i].classList.toggle('on', kids[i] === b);
+    };
+  }
+
+  // Configs arrive for many machines at once; the vendor does not tag them with a
+  // group, so group by the device string ourselves and label it.
+  function showConfigs(cfgs){
+    var groups = [], index = {};
+    cfgs.forEach(function(c){
+      var key = c.fullDeviceModels || c.deviceModels || '通用';
+      if (!index[key]){ index[key] = []; groups.push({key:key, list:index[key]}); }
+      index[key].push(c);
+    });
+    var html = '';
+    groups.forEach(function(g){
+      html += '<div class="dev">' + esc(shortDevices(g.key)) + '</div>';
+      g.list.forEach(function(c){
+        var noz = (c.nozzle || []).map(function(n){ return n.size; }).filter(Boolean).join('/');
+        var fil = (c.filaments || []).map(function(f){ return f.type; }).filter(Boolean);
+        var sub = [];
+        if (noz) sub.push(noz + ' mm');
+        if (fil.length) sub.push(fil.join('/') + ' ' + (c.filaments[0].weight ? (+c.filaments[0].weight).toFixed(1) + 'g' : ''));
+        if (c.printDuration) sub.push(hhmm(c.printDuration));
+        html += '<div class="prof" data-id="' + esc(c.id) + '"><span class="dot"></span><div style="min-width:0">' +
+          '<div class="n">' + esc(c.name || '打印配置') + '</div>' +
+          '<div class="s">' + esc(sub.join(' · ')) + '</div></div></div>';
+      });
+    });
+    $('#profs').innerHTML = html;
+    state.cfgs = {};
+    cfgs.forEach(function(c){ state.cfgs[String(c.id)] = c; });
+    $('#profs').onclick = function(ev){
+      var el = ev.target.closest('.prof'); if (!el) return;
+      var c = state.cfgs[el.dataset.id];
+      if (!c) return;
+      var kids = $('#profs').querySelectorAll('.prof');
+      for (var i = 0; i < kids.length; i++) kids[i].classList.toggle('on', kids[i] === el);
+      state.prof = {url: c.tmfDownloadUrl, name: (c.tmfDownloadUrl || '').split('/').pop() || (c.name + '.3mf')};
+      $('#open').disabled = !c.tmfDownloadUrl;
+      $('#hint').textContent = c.tmfDownloadUrl ? '3MF · 含 ' + (c.plateCount || 1) + ' 个盘子' : '该配置没有可下载的 3MF';
+    };
+    var first = $('#profs').querySelector('.prof');
+    if (first) first.click();
+  }
+
+  function showFiles(files){
+    if (!files.length){
+      $('#profs').innerHTML = '<div style="color:var(--fg-3);font-size:11.5px">该模型没有附带打印配置，也没有可下载文件</div>';
+      return;
+    }
+    var html = '<div class="dev">源文件</div>';
+    files.forEach(function(f){
+      html += '<div class="prof" data-i="' + esc(f.id) + '"><span class="dot"></span><div style="min-width:0">' +
+        '<div class="n">' + esc(f.name || '模型文件') + '</div>' +
+        '<div class="s">源文件下载</div></div></div>';
+    });
+    $('#profs').innerHTML = html;
+    state.files = files;
+    $('#profs').onclick = function(ev){
+      var el = ev.target.closest('.prof'); if (!el) return;
+      var f = null;
+      for (var i = 0; i < state.files.length; i++) if (String(state.files[i].id) === el.dataset.i) f = state.files[i];
+      if (!f) return;
+      var kids = $('#profs').querySelectorAll('.prof');
+      for (var i = 0; i < kids.length; i++) kids[i].classList.toggle('on', kids[i] === el);
+      var url = (f.fileInfo && f.fileInfo.url) || '';
+      state.prof = {url: url, name: (url.split('/').pop() || f.name || '').replace(/\.zip$/,'')};
+      $('#open').disabled = !url;
+      $('#hint').textContent = f.name || '';
+    };
+    var first = $('#profs').querySelector('.prof');
+    if (first) first.click();
+  }
+
+  function shortDevices(s){
+    var map = {'Creator 5':'C5','Creator 5 Pro':'C5P','Adventurer 5M Pro':'AD5M Pro',
+               'Adventurer 5M':'AD5M','Guider 3 Ultra':'G3U'};
+    return String(s || '').split(',').map(function(x){ x = x.trim(); return map[x] || x; }).join(' / ');
+  }
+  function hhmm(min){
+    min = Math.round(+min || 0);
+    if (!min) return '';
+    return Math.floor(min/60) + 'h' + (min%60) + 'm';
+  }
+
+  function close(){ $('#mask').classList.remove('on'); state.cur = null; state.prof = null; }
+  $('#x').onclick = close;
+  $('#mask').addEventListener('click', function(e){ if (e.target === $('#mask')) close(); });
+  document.addEventListener('keydown', function(e){ if (e.key === 'Escape') close(); });
+
+  /* ---------- 下载并打开 ---------- */
+  $('#open').onclick = function(){
+    var p = state.prof;
+    if (!p || !p.url) return;
+    var name = (p.name || 'VoxelshareModel.3mf');
+    var btn = $('#open');
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.orcaFlashLib){
+      btn.disabled = true;
+      btn.textContent = '正在下载…';
+      bridge({a:'open', u:p.url, n:name});
+      setTimeout(function(){ btn.disabled = false; btn.textContent = '下载并打开'; }, 1500);
+      return;
+    }
+    var a = document.createElement('a');
+    a.href = p.url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+
+  /* ---------- 启动 ---------- */
+  api('/model/category/recommend-list', {
+    method:'POST', headers:{'Content-Type':'application/json'},
+    body: JSON.stringify({requestId: uuid(), did: did()})
+  }).then(function(d){
+    state.cats = (d && d.items) || [];
+    paintCats();
+  }).catch(function(){ state.cats = []; paintCats(); }).then(function(){
+    load(true);
+  });
+})();
+</script>
+</body>
+</html>

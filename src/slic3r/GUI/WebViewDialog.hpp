@@ -172,6 +172,8 @@ private:
     wxWebView* m_cloud_browser{nullptr};
     // 快造工坊 (Snapmaker model library). Has no website of its own, so it is hosted locally.
     wxWindow* m_snap_library{nullptr};
+    // 闪铸工坊 (Voxelshare model library), hosted locally like 快造工坊.
+    wxWindow* m_flash_library{nullptr};
 #ifdef __linux__
     ::SnapPane* m_snap{nullptr};
     ::FlashPane* m_flash{nullptr};

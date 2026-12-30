@@ -1,6 +1,7 @@
 #include "WebViewDialog.hpp"
 #include "slic3r/Cloud/Providers/Bambu/UI/MakerPane.hpp"
 #include "slic3r/Cloud/Providers/Snapmaker/UI/SnapLibraryPane.hpp"
+#include "slic3r/Cloud/Providers/Flashforge/UI/FlashLibraryPane.hpp"
 #ifdef __linux__
 #include "slic3r/Cloud/Providers/Snapmaker/UI/SnapPane.hpp"
 #include "slic3r/Cloud/Providers/Flashforge/UI/FlashPane.hpp"
@@ -559,6 +560,7 @@ void WebViewPanel::open_snap(bool devices)
 {
     MakerPane::close(this);
     SnapLibraryPane::close(this);
+    FlashLibraryPane::close(this);
     if (!m_snap) {
         const auto path = wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath() + "/../multicloud/cloud_panel.py";
         m_snap = new ::SnapPane(this, path, wxString::FromUTF8(wxGetApp().app_config->config_path().c_str()), [] {
@@ -587,6 +589,7 @@ void WebViewPanel::open_flash(bool devices)
 {
     MakerPane::close(this);
     SnapLibraryPane::close(this);
+    FlashLibraryPane::close(this);
     if (!m_flash) {
         const auto dir=wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath();
         const auto lib=wxFileName::GetHomeDir()+"/AppImages/flash-studio-1.7.9/bin/libFlashNetwork.so";
@@ -631,6 +634,7 @@ void WebViewPanel::set_cloud_mode(bool on, const wxString& url, const wxString& 
     MakerPane::close(this);
     // Returning to 最近 must drop the library pane too, or it keeps covering the homepage.
     SnapLibraryPane::close(this);
+    FlashLibraryPane::close(this);
 #ifdef __linux__
     if (m_snap) m_snap->Hide();
     if (m_flash) m_flash->Hide();
@@ -1203,6 +1207,45 @@ void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
             pane->Show();
             apply_cloud_layout(true);
             RunScript("SetSnapLibraryMode()");
+            return;
+        }
+        if (msg.is_object() && msg.contains("command") && msg["command"] == "homepage_open_flashforge_models") {
+            auto* cfg = wxGetApp().app_config;
+            if (!cfg || cfg->get_stealth_mode() || !cfg->has_cloud_provider("flashforge")) {
+                RunScript(wxString::FromUTF8("window.alert('请检查隐私模式及闪铸云开关')"));
+                return;
+            }
+            BOOST_LOG_TRIVIAL(info) << "FlashLibraryPane: opening 闪铸工坊";
+            MakerPane::close(this);
+            if (m_cloud_browser) m_cloud_browser->Hide();
+#ifdef __linux__
+            if (m_snap) m_snap->Hide();
+            if (m_flash) m_flash->Hide();
+#endif
+            auto* pane = FlashLibraryPane::find(this);
+            if (!pane) {
+                const auto page = file_url_from_path(boost::filesystem::path(resources_dir()) / "web/flashlibrary/index.html");
+                auto stillCurrent = [this] {
+                    auto* config = wxGetApp().app_config;
+                    return config && !config->get_stealth_mode() && config->has_cloud_provider("flashforge") && !IsBeingDeleted();
+                };
+                pane = new FlashLibraryPane(this, [this](const std::string& path) {
+                    auto& app = wxGetApp();
+                    if (!app.can_load_project()) {
+                        wxMessageBox(wxString::FromUTF8("模型已下载。请等切片或工程加载结束后，从 FlashforgeWorkshop 文件夹打开。"),
+                                     "闪铸工坊", wxOK | wxICON_INFORMATION, app.mainframe);
+                        return;
+                    }
+                    auto* plater = app.plater();
+                    if (!plater) return;
+                    plater->load_project(wxString::FromUTF8(path), "<loadall>");
+                }, stillCurrent, page);
+                m_content_sizer->Add(pane, 1, wxEXPAND);
+                m_flash_library = pane;
+            }
+            pane->Show();
+            apply_cloud_layout(true);
+            RunScript("SetFlashLibraryMode()");
             return;
         }
         if (msg.is_object() && msg.contains("command") && msg["command"] == "homepage_open_makerworld") {

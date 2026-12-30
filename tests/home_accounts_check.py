@@ -16,7 +16,11 @@ CASES = {
 LIBRARY = {
     'Bambu': 'homepage_open_makerworld',
     'Snapmaker': 'homepage_open_snapmaker_models',
+    'Flashforge': 'homepage_open_flashforge_models',
 }
+# Each library row remembers which pane the native side opened, so the second click folds it.
+LIBRARY_MODE = {'Bambu': 'SetMakerMode()', 'Snapmaker': 'SetSnapLibraryMode()',
+                'Flashforge': 'SetFlashLibraryMode()'}
 
 
 def check(page):
@@ -49,7 +53,7 @@ def check(page):
         status(prefix, True)
         assert row.locator('.AccountName').inner_text() == prefix
         if name in LIBRARY:
-            mode_fn = 'SetMakerMode()' if name == 'Bambu' else 'SetSnapLibraryMode()'
+            mode_fn = LIBRARY_MODE[name]
             for element in ['.AccountAvatar', '.AccountName']:
                 row.locator(element).click()
                 assert page.evaluate('sent.splice(0)') == [LIBRARY[name]], name
@@ -70,9 +74,17 @@ def check(page):
         status(prefix, True)
     page.evaluate("SetOrcaLoginInfo('', 'O', 'o'); SetBambuLoginInfo('', 'B'); SetFlashforgeLoginInfo(true,'','F','f'); SetSnapmakerLoginInfo(true,'','S','s')")
     assert page.locator('.AccountRow.SignedIn').count() == 4
+    # Enter on a signed-in row is the same entry as the pointer: it opens 闪铸工坊.
     page.locator('#FlashforgeAccount').press('Enter')
+    assert page.evaluate('sent.splice(0)') == ['homepage_open_flashforge_models']
+    page.evaluate('SetFlashLibraryMode()')
+    assert 'MakerActive' in page.locator('#FlashforgeAccount').get_attribute('class')
+    page.locator('#FlashforgeAccount .AccountChevron').click()
+    assert page.evaluate('sent.splice(0)') == []
+    assert page.locator('#AccountMenuLogout').is_visible()
+    page.evaluate('CloseAccountMenu()')
     page.evaluate('SetSnapmakerLoginInfo(false)')
-    assert page.locator('#FlashforgeAccount').get_attribute('aria-expanded') == 'true'
+    assert page.locator('#FlashforgeAccount').get_attribute('aria-expanded') == 'false'
     # The Snapmaker row keeps the normal menu when opened via the chevron, and opens 快造工坊 on the row itself.
     page.evaluate('CloseAccountMenu()')
     page.evaluate('SetSnapmakerLoginInfo(true, "", "S", "s")')

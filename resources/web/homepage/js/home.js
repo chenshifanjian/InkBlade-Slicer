@@ -138,7 +138,7 @@ var m_LibraryMode="";
 
 function SetCloudMode( bOn )
 {
-    $('#BambuAccount,#SnapmakerAccount').removeClass('MakerActive');
+    $('#BambuAccount,#SnapmakerAccount,#FlashforgeAccount').removeClass('MakerActive');
     $("#SnapmakerCloud,#SnapmakerAccount,#FlashforgeDevices,#FlashforgeAccount").attr("aria-pressed","false");
     if(!bOn) m_LibraryMode="";
 	if( m_CloudMode==bOn )

@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>快造工坊 · 在线模型</title>
+<style>
+:root{
+  --bg:#1b1b1d; --panel:#232326; --panel-2:#2a2a2e; --line:#35353b;
+  --fg:#ececf0; --fg-2:#a8a8b3; --fg-3:#77777f;
+  --accent:#12a67c; --accent-h:#16bd8d; --accent-fg:#06231b;
+  --card:#232326; --hover:#2d2d32;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;height:100%}
+body{
+  background:var(--bg); color:var(--fg);
+  font:13px/1.5 "Segoe UI","Noto Sans CJK SC","PingFang SC",system-ui,sans-serif;
+  -webkit-font-smoothing:antialiased; overflow:hidden;
+}
+#app{display:flex;flex-direction:column;height:100%}
+
+/* ---------- 顶栏 ---------- */
+.bar{
+  display:flex;align-items:center;gap:14px;padding:12px 18px;
+  border-bottom:1px solid var(--line);background:var(--panel);flex:0 0 auto;
+}
+.title{font-size:15px;font-weight:600;letter-spacing:.3px;white-space:nowrap}
+.title small{color:var(--fg-3);font-weight:400;font-size:11px;margin-left:6px}
+.search{position:relative;flex:1;max-width:520px}
+.search svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);opacity:.5}
+.search input{
+  width:100%;height:34px;padding:0 12px 0 32px;border-radius:8px;
+  background:var(--panel-2);border:1px solid var(--line);color:var(--fg);
+  font:inherit;outline:none;transition:border-color .15s,background .15s;
+}
+.search input:focus{border-color:var(--accent);background:#1f1f22}
+.search input::placeholder{color:var(--fg-3)}
+.tabs{display:flex;gap:4px;background:var(--panel-2);padding:3px;border-radius:9px}
+.tabs button{
+  border:0;background:transparent;color:var(--fg-2);font:inherit;
+  padding:6px 13px;border-radius:6px;cursor:pointer;transition:.15s;
+}
+.tabs button:hover{color:var(--fg)}
+.tabs button.on{background:var(--hover);color:var(--fg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.35)}
+.spacer{flex:1}
+.count{color:var(--fg-3);font-size:11px;white-space:nowrap}
+
+/* ---------- 网格 ---------- */
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:16px 18px 40px}
+.scroll::-webkit-scrollbar{width:10px}
+.scroll::-webkit-scrollbar-thumb{background:#3a3a41;border-radius:6px;border:2px solid var(--bg)}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(196px,1fr))}
+.card{
+  background:var(--card);border:1px solid transparent;border-radius:11px;
+  overflow:hidden;cursor:pointer;transition:transform .12s,border-color .12s,background .12s;
+}
+.card:hover{background:var(--hover);border-color:var(--line);transform:translateY(-2px)}
+.thumb{position:relative;aspect-ratio:1/1;background:#151517;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .3s}
+.thumb img.ok{opacity:1}
+.thumb .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#3d3d45}
+.badge{
+  position:absolute;top:8px;left:8px;padding:2px 7px;border-radius:5px;
+  background:rgba(18,166,124,.92);color:#fff;font-size:10px;font-weight:700;
+  letter-spacing:.4px;backdrop-filter:blur(4px);
+}
+.meta{padding:9px 10px 11px}
+.name{font-size:12.5px;font-weight:600;line-height:1.35;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:34px}
+.author{display:flex;align-items:center;gap:5px;margin-top:6px;color:var(--fg-3);font-size:11px;
+  overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.author img{width:16px;height:16px;border-radius:50%;flex:0 0 auto;object-fit:cover;background:#333}
+.stats{display:flex;gap:12px;margin-top:7px;color:var(--fg-3);font-size:10.5px}
+.stats b{color:var(--fg-2);font-weight:600}
+.empty{padding:80px 0;text-align:center;color:var(--fg-3)}
+.empty .big{font-size:15px;color:var(--fg-2);margin-bottom:6px}
+.spin{width:22px;height:22px;border:2px solid var(--line);border-top-color:var(--accent);
+  border-radius:50%;animation:sp .7s linear infinite;margin:0 auto}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+/* ---------- 详情浮层 ---------- */
+.mask{
+  position:fixed;inset:0;background:rgba(0,0,0,.62);backdrop-filter:blur(3px);
+  display:none;align-items:center;justify-content:center;z-index:50;padding:28px;
+}
+.mask.on{display:flex}
+.sheet{
+  width:min(940px,100%);max-height:100%;background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;box-shadow:0 24px 70px rgba(0,0,0,.55);overflow:hidden;
+  display:flex;flex-direction:column;animation:pop .16s ease-out;
+}
+@keyframes pop{from{opacity:0;transform:translateY(8px) scale(.99)}to{opacity:1}}
+.sheet .x{
+  position:absolute;top:14px;right:14px;width:30px;height:30px;border-radius:50%;
+  background:rgba(0,0,0,.45);border:0;color:#fff;font-size:17px;cursor:pointer;line-height:1;
+}
+.sheet .x:hover{background:rgba(0,0,0,.7)}
+.body{display:flex;gap:0;overflow:hidden;flex:1;min-height:0}
+.left{flex:0 0 46%;background:#151517;display:flex;align-items:center;justify-content:center;position:relative}
+.left img.big{width:100%;height:100%;object-fit:contain;max-height:100%}
+.thumbs{position:absolute;bottom:10px;left:0;right:0;display:flex;gap:6px;justify-content:center;padding:0 10px}
+.thumbs button{width:44px;height:44px;padding:0;border-radius:7px;overflow:hidden;cursor:pointer;
+  border:2px solid transparent;background:#000;opacity:.75}
+.thumbs button.on{border-color:var(--accent);opacity:1}
+.thumbs img{width:100%;height:100%;object-fit:cover}
+.right{flex:1;display:flex;flex-direction:column;min-width:0;background:var(--panel)}
+.right .pad{padding:20px 22px 0;overflow-y:auto;flex:1;min-height:0}
+.right h2{margin:0 0 8px;font-size:17px;line-height:1.35;font-weight:700}
+.by{display:flex;align-items:center;gap:7px;color:var(--fg-2);font-size:12px;margin-bottom:14px}
+.by img{width:20px;height:20px;border-radius:50%;object-fit:cover;background:#333}
+.desc{color:var(--fg-2);font-size:12px;line-height:1.65;margin-bottom:16px;max-height:96px;overflow:hidden}
+.desc p{margin:0 0 6px}
+.sect{font-size:11px;font-weight:700;color:var(--fg-3);letter-spacing:.6px;text-transform:uppercase;margin:0 0 8px}
+.prof{
+  display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--line);
+  border-radius:9px;margin-bottom:7px;cursor:pointer;transition:.13s;background:var(--panel-2);
+}
+.prof:hover{background:var(--hover)}
+.prof.on{border-color:var(--accent);background:rgba(18,166,124,.09)}
+.prof .dot{width:13px;height:13px;border-radius:50%;border:1.5px solid var(--fg-3);flex:0 0 auto}
+.prof.on .dot{border-color:var(--accent);border-width:4px}
+.prof .n{font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prof .s{font-size:10px;color:var(--fg-3);margin-top:2px}
+.foot{
+  flex:0 0 auto;padding:14px 22px;border-top:1px solid var(--line);background:var(--panel);
+  display:flex;align-items:center;gap:12px;
+}
+.btn{
+  margin-left:auto;height:38px;padding:0 24px;border:0;border-radius:9px;
+  background:var(--accent);color:#fff;font:inherit;font-weight:700;font-size:13px;
+  cursor:pointer;transition:background .15s,transform .1s;white-space:nowrap;
+}
+.btn:hover{background:var(--accent-h)}
+.btn:active{transform:scale(.985)}
+.btn:disabled{background:#3a3a41;color:var(--fg-3);cursor:not-allowed;transform:none}
+.btn .dot2{display:inline-block;width:12px;height:12px;border:2px solid rgba(255,255,255,.4);
+  border-top-color:#fff;border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:7px}
+.hint{color:var(--fg-3);font-size:10.5px}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="bar">
+    <div class="title">快造工坊<small>在线模型</small></div>
+    <div class="search">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#a8a8b3" stroke-width="2.2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" placeholder="搜索 3D 模型…" autocomplete="off">
+    </div>
+    <div class="tabs" id="tabs">
+      <button data-tab="featured" class="on">精选</button>
+      <button data-tab="latest">最新</button>
+      <button data-tab="hot">热门</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="count" id="count"></div>
+  </div>
+  <div class="scroll" id="scroll"><div class="grid" id="grid"></div></div>
+</div>
+
+<div class="mask" id="mask">
+  <div class="sheet" style="position:relative">
+    <button class="x" id="x">✕</button>
+    <div class="body">
+      <div class="left"><img class="big" id="big" alt=""><div class="thumbs" id="thumbs"></div></div>
+      <div class="right">
+        <div class="pad">
+          <h2 id="dtitle"></h2>
+          <div class="by"><img id="davatar"><span id="dauthor"></span><span id="dstats" style="color:var(--fg-3)"></span></div>
+          <div class="desc" id="ddesc"></div>
+          <div class="sect">打印配置</div>
+          <div id="profs"></div>
+        </div>
+        <div class="foot">
+          <span class="hint" id="hint"></span>
+          <button class="btn" id="open">下载并打开</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const CN = 'https://api-models.snapmaker.cn/api';
+const COM = 'https://api-models.snapmaker.com/api';
+const API = CN;                       // 国内站
+const PS = 30;
+
+const $ = s => document.querySelector(s);
+const state = {tab:'featured', q:'', page:1, items:[], busy:false, done:false, cur:null, prof:null};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num = n => n >= 10000 ? (n/10000).toFixed(1)+'w' : (n||0);
+
+async function api(path, opt){
+  const r = await fetch(API + path, opt);
+  const j = await r.json().catch(()=>({code:r.status,msg:'bad json'}));
+  if (j.code !== 200) throw new Error(j.msg || ('HTTP '+j.code));
+  return j.data;
+}
+function endpoint(){
+  if (state.q) {
+    const p = new URLSearchParams({page: state.page, pageSize: PS, keyword: state.q});
+    if (state.tab === 'hot') p.set('sort', 'hot');
+    return '/model/list?' + p;
+  }
+  if (state.tab === 'featured') {
+    const p = new URLSearchParams({page: state.page, pageSize: PS});
+    return '/model/featured?' + p;
+  }
+  const p = new URLSearchParams({page: state.page, pageSize: PS});
+  if (state.tab === 'hot') p.set('sort', 'hot');
+  return '/model/list?' + p;
+}
+
+function card(m){
+  const t = m.translatedTitle || m.title || '';
+  const av = m.creator_avatar || '';
+  return `<div class="card" data-id="${esc(m.id)}">
+    <div class="thumb">
+      ${m.is_official_pick ? '<span class="badge">精选</span>' : ''}
+      <div class="ph"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/></svg></div>
+      <img data-src="${esc(m.cover_url)}" alt="">
+    </div>
+    <div class="meta">
+      <div class="name">${esc(t)}</div>
+      <div class="author">${av?`<img data-src="${esc(av)}" alt="">`:''}<span>${esc(m.creator_name||'')}</span></div>
+      <div class="stats"><span>♥ <b>${num(m.like_count)}</b></span><span>⤓ <b>${num(m.download_count)}</b></span></div>
+    </div>
+  </div>`;
+}
+
+function hydrate(root){
+  root.querySelectorAll('img[data-src]').forEach(img => {
+    img.src = img.dataset.src;
+    img.onload = () => img.classList.add('ok');
+    img.onerror = () => { img.style.opacity = 0; };
+  });
+}
+
+async function load(reset){
+  if (state.busy) return;
+  if (reset){ state.page = 1; state.items = []; state.done = false; $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="spin"></div></div>'; }
+  if (state.done) return;
+  state.busy = true;
+  try{
+    const d = await api(endpoint());
+    const L = d.list || [];
+    state.total = d.total || L.length;
+    state.items = reset ? L : state.items.concat(L);
+    state.done = L.length < PS || state.items.length >= (d.total || 0);
+    state.page++;
+    render();
+  }catch(e){
+    if (reset) $('#grid').innerHTML = `<div class="empty" style="grid-column:1/-1"><div class="big">加载失败</div>${esc(e.message)}</div>`;
+  }finally{ state.busy = false; }
+}
+
+function render(){
+  const g = $('#grid');
+  if (!state.items.length){ g.innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="big">没有找到模型</div>换个关键词试试</div>'; $('#count').textContent=''; return; }
+  g.innerHTML = state.items.map(card).join('');
+  hydrate(g);
+  $('#count').textContent = state.items.length + ' / ' + (state.total || '');
+}
+
+$('#scroll').addEventListener('scroll', e => {
+  const el = e.target;
+  if (el.scrollTop + el.clientHeight > el.scrollHeight - 600) load(false);
+});
+
+let timer = null;
+$('#q').addEventListener('input', e => {
+  clearTimeout(timer);
+  const v = e.target.value.trim();
+  timer = setTimeout(() => { if (v !== state.q){ state.q = v; load(true); } }, 320);
+});
+$('#tabs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  [...$('#tabs').children].forEach(x => x.classList.toggle('on', x === b));
+  state.tab = b.dataset.tab; load(true);
+});
+
+/* ---------- 详情 ---------- */
+$('#grid').addEventListener('click', async e => {
+  const c = e.target.closest('.card'); if (!c) return;
+  const id = c.dataset.id;
+  $('#mask').classList.add('on');
+  $('#big').src = ''; $('#dtitle').textContent = '加载中…';
+  $('#profs').innerHTML = '<div class="spin" style="margin:22px auto"></div>';
+  $('#ddesc').innerHTML = ''; $('#thumbs').innerHTML = '';
+  $('#open').disabled = true; $('#hint').textContent = '';
+  try{
+    const d = await api('/model/detail/', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({id})});
+    showDetail(d);
+  }catch(err){
+    $('#profs').innerHTML = `<div class="empty" style="padding:20px 0"><div class="big">详情加载失败</div>${esc(err.message)}</div>`;
+  }
+});
+
+function showDetail(d){
+  state.cur = d; state.prof = null;
+  const t = d.translatedTitle || d.title || '';
+  $('#dtitle').textContent = t;
+  $('#davatar').src = d.creatorAvatar || '';
+  $('#dauthor').textContent = d.creatorName || '';
+  $('#dstats').textContent = `♥ ${d.likeCount||0} · ⤓ ${d.downloadCount||0}`;
+  const desc = (d.translatedDescription || d.description || '').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+  $('#ddesc').textContent = desc || '（作者未填写说明）';
+
+  const imgs = [];
+  if (d.coverUrl) imgs.push(d.coverUrl);
+  (d.images||[]).forEach(x => { if (x && !imgs.includes(x)) imgs.push(x); });
+  $('#big').src = imgs[0] || '';
+  $('#thumbs').innerHTML = imgs.map((u,i) =>
+    `<button data-src="${esc(u)}" class="${i===0?'on':''}"><img src="${esc(u)}" alt=""></button>`).join('');
+  $('#thumbs').onclick = ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    $('#big').src = b.dataset.src;
+    [...$('#thumbs').children].forEach(x => x.classList.toggle('on', x === b));
+  };
+
+  const profs = d.printProfiles || [];
+  if (!profs.length){
+    $('#profs').innerHTML = '<div style="color:var(--fg-3);font-size:11.5px">该模型没有附带打印配置</div>';
+    $('#open').disabled = true;
+    $('#hint').textContent = '无可下载的 3MF';
+    return;
+  }
+  $('#profs').innerHTML = profs.map((p,i) => {
+    const noz = (p.nozzle||[]).filter((v,j,a)=>a.indexOf(v)===j).join('/');
+    const mins = Math.round((p.secs||0)/60);
+    const w = (p.weight||0).toFixed(1);
+    const sub = [noz?noz+' mm':'', w?w+' g':'', mins?Math.floor(mins/60)+'h'+(mins%60)+'m':''].filter(Boolean).join(' · ');
+    return `<div class="prof" data-i="${i}"><span class="dot"></span><div style="min-width:0">
+      <div class="n">${esc(p.title||p.fileName||('配置 '+(i+1)))}</div><div class="s">${esc(sub)}</div></div></div>`;
+  }).join('');
+  $('#profs').onclick = ev => {
+    const el = ev.target.closest('.prof'); if (!el) return;
+    [...$('#profs').children].forEach(x => x.classList.toggle('on', x === el));
+    state.prof = profs[+el.dataset.i];
+    $('#open').disabled = !state.prof.fileUrl;
+    $('#hint').textContent = state.prof.fileUrl ? (state.prof.fileName||'').split('/').pop() : '';
+  };
+  // 默认选中第一个
+  $('#profs').children[0].click();
+}
+
+$('#x').onclick = close;
+$('#mask').addEventListener('click', e => { if (e.target === $('#mask')) close(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+function close(){ $('#mask').classList.remove('on'); state.cur = null; state.prof = null; }
+
+/* ---------- 下载并打开 ---------- */
+$('#open').onclick = async () => {
+  if (!state.prof?.fileUrl) return;
+  const url = state.prof.fileUrl;
+  const name = (state.prof.fileName || 'snapmaker.3mf').split('/').pop();
+  const btn = $('#open');
+  btn.disabled = true; btn.innerHTML = '<span class="dot2"></span>正在获取文件…';
+  // 原生桥（嵌入 App 时使用），否则退化为浏览器下载
+  if (window.orcaSnap?.open3mf){
+    try{ window.orcaSnap.open3mf(url, name); }
+    catch(e){ location.href = url; }
+  }else{
+    const a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  }
+  setTimeout(()=>{ btn.disabled = false; btn.textContent = '下载并打开'; }, 1200);
+};
+
+load(true);
+</script>
+</body>
+</html>

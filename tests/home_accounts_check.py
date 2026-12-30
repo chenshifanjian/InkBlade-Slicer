@@ -12,6 +12,11 @@ CASES = {
     'flashforge': ('Flashforge', 'studio_flashforge', 'multicloud_flash_account', 'multicloud_flash_logout'),
     'snapmaker': ('Snapmaker', 'studio_snapmaker', 'multicloud_snap_account', 'multicloud_snap_logout'),
 }
+# Signed-in provider rows whose avatar/name opens a vendor library instead of the account menu.
+LIBRARY = {
+    'Bambu': 'homepage_open_makerworld',
+    'Snapmaker': 'homepage_open_snapmaker_models',
+}
 
 
 def check(page):
@@ -43,10 +48,16 @@ def check(page):
         assert page.evaluate('sent.splice(0)') == [login]
         status(prefix, True)
         assert row.locator('.AccountName').inner_text() == prefix
-        if name == 'Bambu':
+        if name in LIBRARY:
+            mode_fn = 'SetMakerMode()' if name == 'Bambu' else 'SetSnapLibraryMode()'
             for element in ['.AccountAvatar', '.AccountName']:
                 row.locator(element).click()
-                assert page.evaluate('sent.splice(0)') == ['homepage_open_makerworld']
+                assert page.evaluate('sent.splice(0)') == [LIBRARY[name]], name
+                assert not page.locator('#AccountMenuLogout').is_visible()
+                # The native side marks the pane open, so the next click folds it away again.
+                page.evaluate(mode_fn)
+                row.locator(element).click()
+                assert page.evaluate('sent.splice(0)') == ['homepage_close_cloud'], (name, element)
                 assert not page.locator('#AccountMenuLogout').is_visible()
             row.locator('.AccountChevron').click()
         else:
@@ -62,7 +73,13 @@ def check(page):
     page.locator('#FlashforgeAccount').press('Enter')
     page.evaluate('SetSnapmakerLoginInfo(false)')
     assert page.locator('#FlashforgeAccount').get_attribute('aria-expanded') == 'true'
-    assert page.locator('.AccountRow.SignedIn').count() == 3
+    # The Snapmaker row keeps the normal menu when opened via the chevron, and opens 快造工坊 on the row itself.
+    page.evaluate('CloseAccountMenu()')
+    page.evaluate('SetSnapmakerLoginInfo(true, "", "S", "s")')
+    page.locator('#SnapmakerAccount .AccountChevron').click()
+    assert page.locator('#AccountMenuLogout').is_visible()
+    page.evaluate('CloseAccountMenu()')
+    assert page.locator('.AccountRow.SignedIn').count() == 4
     enable(['orca','bbl','snapmaker'])
     assert not page.locator('#AccountMenuLogout').is_visible()
     page.evaluate("SetFlashforgeLoginInfo(true, '', 'late', 'late')")
@@ -72,7 +89,7 @@ def check(page):
     page.evaluate('SetLoginPanelVisibility(true); HandleStudio({command:"network_plugin_installtip",show:1})')
     page.locator('#BambuAccount').evaluate('el=>el.click()')
     assert page.evaluate('sent') == []
-    print('PASS: 16 visibility combinations, four login/logout routes, menu isolation, global hide, plugin guard')
+    print('PASS: 16 visibility combinations, four login/logout routes, library rows, menu isolation, global hide, plugin guard')
 
 
 if __name__ == '__main__':

@@ -132,11 +132,15 @@ function HandleStudio( pVal )
 /*---- OrcaCloud opens as a native pane beside this page, so the shell only switches its
       own cloud-mode state and asks the app to show or hide that pane (WebViewPanel::set_cloud_mode). ----*/
 var m_CloudMode=false;
+/*---- Which vendor library owns the right region, if any. Empty when the pane is closed,
+      so clicking the same account again can fold it back away. ----*/
+var m_LibraryMode="";
 
 function SetCloudMode( bOn )
 {
-    $('#BambuAccount').removeClass('MakerActive');
+    $('#BambuAccount,#SnapmakerAccount').removeClass('MakerActive');
     $("#SnapmakerCloud,#SnapmakerAccount,#FlashforgeDevices,#FlashforgeAccount").attr("aria-pressed","false");
+    if(!bOn) m_LibraryMode="";
 	if( m_CloudMode==bOn )
 		return;
 
@@ -148,6 +152,13 @@ function SetCloudMode( bOn )
 		$(".BtnItem").removeClass("BtnItemSelected");
 		$(".BtnItem[menu='orca_cloud']").addClass("BtnItemSelected");
 	}
+}
+
+/*---- Clicking the account that owns the open library folds the pane back away. ----*/
+function CloseLibrary()
+{
+    m_LibraryMode="";
+    GotoMenu('recent');
 }
 
 function SetSnapMode(devices) {

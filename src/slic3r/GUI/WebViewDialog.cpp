@@ -1,5 +1,6 @@
 #include "WebViewDialog.hpp"
 #include "slic3r/Cloud/Providers/Bambu/UI/MakerPane.hpp"
+#include "slic3r/Cloud/Providers/Snapmaker/UI/SnapLibraryPane.hpp"
 #ifdef __linux__
 #include "slic3r/Cloud/Providers/Snapmaker/UI/SnapPane.hpp"
 #include "slic3r/Cloud/Providers/Flashforge/UI/FlashPane.hpp"
@@ -557,6 +558,7 @@ void WebViewPanel::cloud_signed_out(const wxString& signout_url)
 void WebViewPanel::open_snap(bool devices)
 {
     MakerPane::close(this);
+    SnapLibraryPane::close(this);
     if (!m_snap) {
         const auto path = wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath() + "/../multicloud/cloud_panel.py";
         m_snap = new ::SnapPane(this, path, wxString::FromUTF8(wxGetApp().app_config->config_path().c_str()), [] {
@@ -584,6 +586,7 @@ void WebViewPanel::open_snap(bool devices)
 void WebViewPanel::open_flash(bool devices)
 {
     MakerPane::close(this);
+    SnapLibraryPane::close(this);
     if (!m_flash) {
         const auto dir=wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath();
         const auto lib=wxFileName::GetHomeDir()+"/AppImages/flash-studio-1.7.9/bin/libFlashNetwork.so";
@@ -626,6 +629,8 @@ bool WebViewPanel::snap_logout()
 void WebViewPanel::set_cloud_mode(bool on, const wxString& url, const wxString& page_url)
 {
     MakerPane::close(this);
+    // Returning to 最近 must drop the library pane too, or it keeps covering the homepage.
+    SnapLibraryPane::close(this);
 #ifdef __linux__
     if (m_snap) m_snap->Hide();
     if (m_flash) m_flash->Hide();
@@ -1160,6 +1165,45 @@ void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
             MakerPane::close(this);
             apply_cloud_layout(false);
             RunScript("GotoMenu('recent')");
+        }
+        if (msg.is_object() && msg.contains("command") && msg["command"] == "homepage_open_snapmaker_models") {
+            auto* cfg = wxGetApp().app_config;
+            if (!cfg || cfg->get_stealth_mode() || !cfg->has_cloud_provider("snapmaker")) {
+                RunScript(wxString::FromUTF8("window.alert('请检查隐私模式及快造云开关')"));
+                return;
+            }
+            BOOST_LOG_TRIVIAL(info) << "SnapLibraryPane: opening 快造工坊";
+            MakerPane::close(this);
+            if (m_cloud_browser) m_cloud_browser->Hide();
+#ifdef __linux__
+            if (m_snap) m_snap->Hide();
+            if (m_flash) m_flash->Hide();
+#endif
+            auto* pane = SnapLibraryPane::find(this);
+            if (!pane) {
+                const auto page = file_url_from_path(boost::filesystem::path(resources_dir()) / "web/snaplibrary/index.html");
+                auto stillCurrent = [this] {
+                    auto* config = wxGetApp().app_config;
+                    return config && !config->get_stealth_mode() && config->has_cloud_provider("snapmaker") && !IsBeingDeleted();
+                };
+                pane = new SnapLibraryPane(this, [this](const std::string& path) {
+                    auto& app = wxGetApp();
+                    if (!app.can_load_project()) {
+                        wxMessageBox(wxString::FromUTF8("3MF 已下载。请等切片或工程加载结束后，从 SnapmakerWorkshop 文件夹打开。"),
+                                     "快造工坊", wxOK | wxICON_INFORMATION, app.mainframe);
+                        return;
+                    }
+                    auto* plater = app.plater();
+                    if (!plater) return;
+                    plater->load_project(wxString::FromUTF8(path), "<loadall>");
+                }, stillCurrent, page);
+                m_content_sizer->Add(pane, 1, wxEXPAND);
+                m_snap_library = pane;
+            }
+            pane->Show();
+            apply_cloud_layout(true);
+            RunScript("SetSnapLibraryMode()");
+            return;
         }
         if (msg.is_object() && msg.contains("command") && msg["command"] == "homepage_open_makerworld") {
             auto* cfg = wxGetApp().app_config;

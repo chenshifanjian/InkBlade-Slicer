@@ -40,11 +40,13 @@ function OnBambuEntry(event) {
     return;
   }
   CloseAccountMenu();
+  if (m_LibraryMode === 'bambu') { CloseLibrary(); return; }
   SendSimpleCommand('homepage_open_makerworld');
 }
 
 function SetMakerMode() {
   SetCloudMode(true);
+  m_LibraryMode = 'bambu';
   $('.BtnItem').removeClass('BtnItemSelected');
   $('#BambuAccount').addClass('MakerActive');
 }

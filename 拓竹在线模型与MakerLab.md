@@ -24,4 +24,20 @@
 - 验收（安装版，单次点击）：`ORCA_MAKER_DIAGNOSTICS=1` 的 stderr 依次出现 `begin → wx → open → accepted → file → profile → destination → finished → verified-profile`；两例下载落到 `~/Downloads/MakerWorld`（45 MB、17 MB），校验后直接载入，载入常规会问"是否同步打印机预设"（选否即保留），随后进「准备」页。站点此时自行显示「下载并打开」，无需再改名。
 - 测试：`bash tests/maker_pane_wx.sh <编译源码根目录>` 79 PASS / 0 FAIL（新增断言：catalog 视图 UA 含 `BBL-Slicer`；harness 需 `-Isrc` 并提供 `WebView::UserAgent()` 桩）。`python3 tests/maker_action.py`、`maker_route_check.py`、`maker_download_check.py <编译源码根目录>` 通过。
 - 构建注意：ninja 构建树 `~/.cache/inkblade/native-p1` 编译的是**它自己的 `src` 副本**，改 `~/Documents` 下的源必须先 `rsync -acR <改动文件> $bt/` 再 `cmp` 校验，否则 ninja 报"无改动"给出旧二进制。
-- 未验证：Cloudflare 强验证、未登录首次下载、`我的收藏` 页下载；`Source::WebDownload`（无打印配置的普通下载）仍会弹二次确认。
+- 未验证：`我的收藏` 页内下载、`Source::WebDownload`（无配置的普通 3MF 下载）仍会弹二次确认。
+
+## 工具栏：去掉「我的收藏」（2026-12-30）
+
+- 站点自己的模型页头部就有收藏入口，面板再摆一个按钮等于两条路径、两套登录假设，已删除。
+- 工具栏现在是 `在线模型 / 网页登录 / 导入 3MF`；`account(bool)` 随之收敛为无参 `account()`，只负责打开官网 `/zh` 并点一次可见的「登录」，`accountReady()` 里那段"找收藏链接并 location.assign"的注入脚本整体移除（少一处跨路由猜测，也少一处登录后误跳转）。
+- 提交 `f25b730f`；`tests/maker_pane_wx.sh` 仍 79 PASS（harness 断言的是 UA 标签，不依赖这个按钮）。
+
+## 首次进入与 Cloudflare（2026-12-30 实测）
+
+用全新空 profile（`WebKit2.WebContext.new_ephemeral()`，零 cookie、零缓存）配 Maker 面板同款 UA 打开 `https://makerworld.com.cn/zh/studio/webview`：
+
+- **12 s 内直接渲染出模型网格**，`document.title` 为「MakerWorld：免费下载 3D 模型」，30 s/50 s 复查一致，`#cf-challenge-running` 不存在、无 challenge iframe。
+- 对照组：去掉 `BBL-Slicer/…` 后缀、只留裸 WebKitGTK UA，同样 12 s 内直接进入。**结论：现阶段 Cloudflare 不挑战这个入口，"首次进入卡验证"与 UA 无关**；此前那次验证页是站点瞬时的风控（IP/时段/冷却），不是结构性问题。`BBL-Slicer` 标签解决的是下载桥接（页面对 `wx` 桥按 UA 门控），与 CF 无关，两者不要混为一谈。
+- 复现脚本：`/home/xiake/.hermes/cache/scratch/cf_probe.py`（`xvfb-run -a python3 cf_probe.py <url> 12,30 [UA后缀]`），证据日志 `cf1.log`（带 UA）与 `cf_bare.log`（裸 UA）。
+- 兜底：真遇到验证时，先点页面内验证按钮、再点面板「刷新」即可；暂无自动检测（没复现前不加代码）。需要的话等真实复现后再补。
+- 「未登录账号的首次下载」不再单测 —— 本机有拓竹云登录态，这条路径不在产品覆盖范围内。

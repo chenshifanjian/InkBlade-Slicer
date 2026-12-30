@@ -13,8 +13,18 @@ OLD_CONF = 'OrcaSlicer.conf'
 
 def migrate_data(data: Path):
     old = Path.home()/OLD_DATA_DIR
-    if not data.exists() and old.exists():
-        old.rename(data)
+    if old.exists() and not (data/CONF).exists():
+        if not data.exists():
+            old.rename(data)
+        elif not any(data.iterdir()):
+            data.rmdir()
+            old.rename(data)
+        else:
+            # a half-created new dir: move the old entries over without overwriting anything new
+            for p in old.iterdir():
+                dst = data/p.name
+                if not dst.exists():
+                    p.rename(dst)
     for suffix in ('', '.lock'):
         src, dst = data/(OLD_CONF + suffix), data/(CONF + suffix)
         if src.exists() and not dst.exists():

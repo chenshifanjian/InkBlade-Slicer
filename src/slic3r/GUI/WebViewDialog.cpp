@@ -894,10 +894,22 @@ void WebViewPanel::OnFreshLoginStatus(wxTimerEvent &event)
         }
         auto* app_config = Slic3r::GUI::wxGetApp().app_config;
         if (app_config && app_config->get_stealth_mode()) return;
-        Slic3r::GUI::wxGetApp().get_login_info(ORCA_CLOUD_PROVIDER);
-        if (app_config && app_config->has_cloud_provider(BBL_CLOUD_PROVIDER)) {
-            Slic3r::GUI::wxGetApp().get_login_info(BBL_CLOUD_PROVIDER);
-        }
+        auto& app = Slic3r::GUI::wxGetApp();
+        const bool has_bbl = app_config && app_config->has_cloud_provider(BBL_CLOUD_PROVIDER);
+        // The 2 s poll used to re-send the same postMessage to the homepage forever, which made the
+        // page re-render the account rows every tick. Only talk to the page when the state changes.
+        const std::string orca_js = [&] { auto* a = app.getAgent(); return a ? (a->is_user_login(ORCA_CLOUD_PROVIDER) ? a->build_login_cmd(ORCA_CLOUD_PROVIDER) : a->build_logout_cmd(ORCA_CLOUD_PROVIDER)) : std::string(); }();
+        const std::string bbl_js  = has_bbl ? [&] { auto* a = app.getAgent(); return a ? (a->is_user_login(BBL_CLOUD_PROVIDER) ? a->build_login_cmd(BBL_CLOUD_PROVIDER) : a->build_logout_cmd(BBL_CLOUD_PROVIDER)) : std::string(); }() : std::string();
+        // Last payload pushed per provider (0 = Orca, 1 = Bambu); file scope so the header stays
+        // untouched (touching WebViewDialog.hpp rebuilds most of the GUI).
+        static std::string s_last_login_js[2];
+        if (orca_js == s_last_login_js[0] && bbl_js == s_last_login_js[1])
+            return;
+        s_last_login_js[0] = orca_js;
+        s_last_login_js[1] = bbl_js;
+        app.get_login_info(ORCA_CLOUD_PROVIDER);
+        if (has_bbl)
+            app.get_login_info(BBL_CLOUD_PROVIDER);
     }
 }
 

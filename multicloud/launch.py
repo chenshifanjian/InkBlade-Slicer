@@ -6,7 +6,7 @@ from pathlib import Path
 
 def main():
     runtime = Path(__file__).resolve().parents[1]
-    binary = runtime/'bin/orca-slicer'
+    binary = runtime/'bin/inkblade-slicer'
     if not binary.is_file():
         raise SystemExit('Install into a private runtime first')
     data = Path.home()/'.config/OrcaSlicer-MultiCloud'

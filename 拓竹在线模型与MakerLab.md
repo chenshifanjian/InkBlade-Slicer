@@ -41,3 +41,49 @@
 - 复现脚本：`/home/xiake/.hermes/cache/scratch/cf_probe.py`（`xvfb-run -a python3 cf_probe.py <url> 12,30 [UA后缀]`），证据日志 `cf1.log`（带 UA）与 `cf_bare.log`（裸 UA）。
 - 兜底：真遇到验证时，先点页面内验证按钮、再点面板「刷新」即可；暂无自动检测（没复现前不加代码）。需要的话等真实复现后再补。
 - 「未登录账号的首次下载」不再单测 —— 本机有拓竹云登录态，这条路径不在产品覆盖范围内。
+
+## BBL vendor 整体换成 BambuStudio 02.09（2026-12-30）
+
+**为什么不能"粘配置"**
+
+Orca 2.x 的内置 vendor 不再以可读 json 交付，而是打包成 `resources/profiles/BBL.opc` —— 由本项目 `src/libslic3r/PresetCacheFormat.cpp` 生成的 **cereal 二进制**（magic `ZCRO`），里面是键表 + 枚举表 + 压缩后的 config，外部改不了，也没有对等的打包工具。所以"把 Bambu 的 json 覆盖进去"这条路不存在。
+
+**能走的路：目录式 vendor**
+
+`load_system_presets_from_json()` 仍然从 `<profiles>/<Vendor>.json` + `<Vendor>/{machine,filament,process}` 读取系统预设，加载时把结果写成 `~/.config/OrcaSlicer-MultiCloud/system/<Vendor>.opc` 缓存。因此把 BambuStudio 的 BBL vendor 放成目录形式、并让旧的 `.opc` 失效，就能让 Orca 用 Bambu 的参数重建 vendor。
+
+**操作（已执行，可回退）**
+
+```bash
+O=~/.local/opt/orca-multicloud; B=/opt/bambustudio-bin/resources/profiles; S=~/.config/OrcaSlicer-MultiCloud
+BK="$O/backup-bblvendor.$(date +%H%M%S)"; mkdir -p "$BK"
+cp -a "$O/resources/profiles/BBL.opc" "$O/resources/profiles/BBL" "$S/system/BBL.opc" "$BK/"
+cp -a "$B/BBL.json" "$O/resources/profiles/BBL.json"
+rsync -a "$B/BBL/" "$O/resources/profiles/BBL/"          # 合入 machine/filament/process 与新封面
+mv   "$O/resources/profiles/BBL.opc" "$BK/BBL.opc.retired"
+rm -f "$S/system/BBL.opc"                                 # 强制重建缓存
+```
+
+**验证（实测）**
+
+- `system/BBL.opc` 由 2.44 MB 重建为 2.64 MB。
+- `strings` 统计引用：`H3C` 旧缓存 **0** → 新缓存 **673**；P2S / X2D / H2S 两边都有，但参数已是 02.09。
+- 「选择打印机」对话框显示 **15 个机型**（A1、A1 mini、A2L、H2C、H2D、H2D Pro、H2S、H3C、P1P、P1S、P2S、X1、X1 Carbon、X1E、X2D），与 BambuStudio 02.09.01.70 的 `BBL/machine` 基名一一对应。
+- 启动日志无 error / crash。
+
+**回退**
+
+```bash
+O=~/.local/opt/orca-multicloud; S=~/.config/OrcaSlicer-MultiCloud; BK="$O/backup-bblvendor.173818"
+rm -rf "$O/resources/profiles/BBL"; cp -a "$BK/BBL-resources" "$O/resources/profiles/BBL"
+cp -a "$BK/BBL.opc" "$O/resources/profiles/BBL.opc"; rm -f "$O/resources/profiles/BBL.json"
+rm -f "$S/system/BBL.opc"
+```
+
+**注意 / 未验证**
+
+- 一起换掉的不只是机型：`filament`（2090 个文件）与 `process`（294 个）也变成 Bambu 02.09 的官方库，耗材/工艺列表会比原来更长。只想保留机型的话，`rsync` 时只同步 `machine/`。
+- Bambu 02.09 带有 Orca 2.x 不认识的新键，加载时按兼容性规则丢弃（不报错）；因此**切片结果与 BambuStudio 未必逐位一致**，换机第一次打件建议先打小件核对。
+- vendor 自动更新仍会联网比对 `BBL.json` 里的 `url`/`version`；当前 version 与 Bambu 官网同为 `02.09.00.74`，不会被降级覆盖，但 Bambu 将来推新版时可能被覆盖回去 —— 机型消失时重跑上面的替换即可。
+- 未验证：AMS 识别、H3C 实机匹配、各机型首件切片。
+- 澄清：BambuStudio 02.09 的机型目录里**没有 P3C**，新增的是 **H3C**（另有 P2S、H2D Pro、X2D、A2L、H2S、H2C）。

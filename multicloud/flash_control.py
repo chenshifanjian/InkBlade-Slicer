@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Local FlashForge control dashboard for OrcaSlicer MultiCloud.
+"""Local FlashForge control dashboard for InkBlade Slicer.
 
 The dashboard is served only on 127.0.0.1. It reads the same vendor session as
 the native pane and uses the vendored ffcloud client for cloud reads and MQTT
@@ -23,7 +23,7 @@ BASE = Path(__file__).resolve().parent
 VENDOR = BASE / "vendor"
 sys.path.insert(0, str(VENDOR))
 
-DATA = Path.home() / ".config/OrcaSlicer-MultiCloud"
+DATA = Path.home() / ".config/InkBladeSlicer-MultiCloud"
 SESSION = DATA / "flashforge_session.json"
 STATE = DATA / "flash_control.json"
 LOCK = DATA / "flash_control.lock"

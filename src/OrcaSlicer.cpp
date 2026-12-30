@@ -8296,7 +8296,7 @@ bool CLI::setup(int argc, char **argv)
         std::wstring text = L"Following DLLs have been injected into the OrcaSlicer process:\n\n";
         text += BlacklistedLibraryCheck::get_instance().get_blacklisted_string();
         text += L"\n\n"
-                L"OrcaSlicer is known to not run correctly with these DLLs injected. "
+                L"InkBlade Slicer is known to not run correctly with these DLLs injected. "
                 L"We suggest stopping or uninstalling these services if you experience "
                 L"crashes or unexpected behaviour while using OrcaSlicer.\n"
                 L"For example, ASUS Sonic Studio injects a Nahimic driver, which makes OrcaSlicer "

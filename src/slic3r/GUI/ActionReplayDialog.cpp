@@ -383,7 +383,7 @@ nlohmann::json ActionReplayDialog::localized_strings() const
         // TRN The first %s is the number of the step that is running, the second how many steps there are.
         {"running_step", _u8L("Running step %s of %s")},
         {"hands_off", _u8L("Don't use OrcaSlicer until the replay finishes.")},
-        {"starting", _u8L("OrcaSlicer is still starting…")},
+        {"starting", _u8L("InkBlade Slicer is still starting…")},
         {"code_editor", code_editor_strings()},
     };
     strings.update(flag_strings());

@@ -17,11 +17,11 @@ from snap_pages import pages
 
 BASE = Path(__file__).resolve().parent
 HOME = Path.home()
-DATA = HOME/'.config/OrcaSlicer-MultiCloud'
+DATA = HOME/'.config/InkBladeSlicer-MultiCloud'
 
 
 def alert(message):
-    d = Gtk.MessageDialog(text='OrcaSlicer MultiCloud', buttons=Gtk.ButtonsType.CLOSE)
+    d = Gtk.MessageDialog(text='InkBlade Slicer', buttons=Gtk.ButtonsType.CLOSE)
     d.format_secondary_text(message)
     d.run()
     d.destroy()
@@ -31,7 +31,7 @@ def show_snap(number, routes):
     urls = pages(number, routes)
     gi.require_version('WebKit2','4.1')
     from gi.repository import WebKit2
-    win = Gtk.Window(title='OrcaSlicer MultiCloud · 快造云')
+    win = Gtk.Window(title='InkBlade Slicer · 快造云')
     win.set_default_size(1100,720)
     win.connect('destroy', lambda *_: Gtk.main_quit())
     box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
@@ -135,7 +135,7 @@ def open_snap(display=show_snap):
 def main(brand):
     if brand not in ('flashforge','snapmaker'):
         return 2
-    cfg = json.loads((DATA/'OrcaSlicer.conf').read_text(encoding='utf8'))
+    cfg = json.loads((DATA/'InkBladeSlicer.conf').read_text(encoding='utf8'))
     app = cfg['app']
     if app.get('stealth_mode') is not False or cfg.get('firstguide',{}).get('finish') is not True:
         alert('请先完成引导，并在偏好设置 → 在线中手动关闭隐身模式。')

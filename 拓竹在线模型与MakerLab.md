@@ -55,26 +55,29 @@ Orca 2.x 的内置 vendor 不再以可读 json 交付，而是打包成 `resourc
 **操作（已执行，可回退）**
 
 ```bash
-O=~/.local/opt/orca-multicloud; B=/opt/bambustudio-bin/resources/profiles; S=~/.config/OrcaSlicer-MultiCloud
+O=~/.local/opt/orca-multicloud; B=~/.config/BambuStudio/system; S=~/.config/OrcaSlicer-MultiCloud
 BK="$O/backup-bblvendor.$(date +%H%M%S)"; mkdir -p "$BK"
 cp -a "$O/resources/profiles/BBL.opc" "$O/resources/profiles/BBL" "$S/system/BBL.opc" "$BK/"
 cp -a "$B/BBL.json" "$O/resources/profiles/BBL.json"
-rsync -a "$B/BBL/" "$O/resources/profiles/BBL/"          # 合入 machine/filament/process 与新封面
-mv   "$O/resources/profiles/BBL.opc" "$BK/BBL.opc.retired"
-rm -f "$S/system/BBL.opc"                                 # 强制重建缓存
+rsync -a --delete "$B/BBL/" "$O/resources/profiles/BBL/"     # 182 个 machine，含 P3C
+rm -f "$S/system/BBL.opc"                                     # 强制重建缓存
 ```
 
-**验证（实测）**
+**源必须取 datadir，不是安装包**：`/opt/bambustudio-bin/resources/profiles` 是 AppImage 内置的那一份（02.09.00.74，**没有 P3C**）；BambuStudio 联网更新过的 vendor 在 `~/.config/BambuStudio/system/`（实测 **02.09.00.93**，182 个 machine 文件、**含 P3C 10 个 json**、2231 个 filament、310 个 process、16 张封面）。第一次迁移错取了安装包，机型停在 15 个、没有 P3C；换成 datadir 后 P3C 才进来。
 
-- `system/BBL.opc` 由 2.44 MB 重建为 2.64 MB。
-- `strings` 统计引用：`H3C` 旧缓存 **0** → 新缓存 **673**；P2S / X2D / H2S 两边都有，但参数已是 02.09。
-- 「选择打印机」对话框显示 **15 个机型**（A1、A1 mini、A2L、H2C、H2D、H2D Pro、H2S、H3C、P1P、P1S、P2S、X1、X1 Carbon、X1E、X2D），与 BambuStudio 02.09.01.70 的 `BBL/machine` 基名一一对应。
-- 启动日志无 error / crash。
+**验证（实测，第二轮 = datadir 02.09.00.93）**
+
+- `system/BBL.opc` 由 2.44 MB（Orca 内置）→ 2.64 MB（02.09.00.74）→ **2.74 MB（02.09.00.93）**。
+- `strings` 统计引用：`P3C` 旧缓存 **0** → **660**；`H3C` 0 → 677；P2S / X2D / H2S 两边都有，参数已是 02.09。
+- 「选择打印机」对话框：机型数 15 → **16**（新增 P3C），实测可见 A2L、P3C（P3C 带绿色勾选）；与 BambuStudio datadir 的 `BBL/machine` 基名一一对应。
+- 启动日志无 error / crash，单实例。
 
 **回退**
 
 ```bash
-O=~/.local/opt/orca-multicloud; S=~/.config/OrcaSlicer-MultiCloud; BK="$O/backup-bblvendor.173818"
+O=~/.local/opt/orca-multicloud; S=~/.config/OrcaSlicer-MultiCloud
+BK="$O/backup-bblvendor.173818"        # 回到 Orca 自带的 BBL（原始）
+# BK="$O/backup-bblvendor2.174613"     # 或只回到第一轮 02.09.00.74（无 P3C）
 rm -rf "$O/resources/profiles/BBL"; cp -a "$BK/BBL-resources" "$O/resources/profiles/BBL"
 cp -a "$BK/BBL.opc" "$O/resources/profiles/BBL.opc"; rm -f "$O/resources/profiles/BBL.json"
 rm -f "$S/system/BBL.opc"
@@ -82,8 +85,8 @@ rm -f "$S/system/BBL.opc"
 
 **注意 / 未验证**
 
-- 一起换掉的不只是机型：`filament`（2090 个文件）与 `process`（294 个）也变成 Bambu 02.09 的官方库，耗材/工艺列表会比原来更长。只想保留机型的话，`rsync` 时只同步 `machine/`。
+- 一起换掉的不只是机型：`filament`（2231 个文件）与 `process`（310 个）也变成 Bambu 02.09 的官方库，耗材/工艺列表会比原来更长。只想保留机型的话，`rsync` 时只同步 `machine/` 并自己拼 `BBL.json` 的索引。
 - Bambu 02.09 带有 Orca 2.x 不认识的新键，加载时按兼容性规则丢弃（不报错）；因此**切片结果与 BambuStudio 未必逐位一致**，换机第一次打件建议先打小件核对。
-- vendor 自动更新仍会联网比对 `BBL.json` 里的 `url`/`version`；当前 version 与 Bambu 官网同为 `02.09.00.74`，不会被降级覆盖，但 Bambu 将来推新版时可能被覆盖回去 —— 机型消失时重跑上面的替换即可。
-- 未验证：AMS 识别、H3C 实机匹配、各机型首件切片。
-- 澄清：BambuStudio 02.09 的机型目录里**没有 P3C**，新增的是 **H3C**（另有 P2S、H2D Pro、X2D、A2L、H2S、H2C）。
+- vendor 自动更新仍会联网比对 `BBL.json` 里的 `url`/`version`；当前 version 为 `02.09.00.93`，不会被降级覆盖，但 Bambu 推新版时可能被覆盖回去 —— 机型消失时重跑上面的替换即可。
+- 未验证：AMS 识别、P3C/H3C 实机匹配、各机型首件切片。
+- 澄清（**第一版结论错了，已更正**）：`/opt/bambustudio-bin` 内置包（02.09.00.74）的机型目录里确实没有 P3C，但 BambuStudio **联网更新后的 datadir**（`~/.config/BambuStudio/system/BBL`，02.09.00.93）里有 **P3C**（10 个 json）。所以 P3C 是真实存在的机型，正确来源是 datadir。

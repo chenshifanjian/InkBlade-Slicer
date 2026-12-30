@@ -90,3 +90,34 @@ rm -f "$S/system/BBL.opc"
 - vendor 自动更新仍会联网比对 `BBL.json` 里的 `url`/`version`；当前 version 为 `02.09.00.93`，不会被降级覆盖，但 Bambu 推新版时可能被覆盖回去 —— 机型消失时重跑上面的替换即可。
 - 未验证：AMS 识别、P3C/H3C 实机匹配、各机型首件切片。
 - 澄清（**第一版结论错了，已更正**）：`/opt/bambustudio-bin` 内置包（02.09.00.74）的机型目录里确实没有 P3C，但 BambuStudio **联网更新后的 datadir**（`~/.config/BambuStudio/system/BBL`，02.09.00.93）里有 **P3C**（10 个 json）。所以 P3C 是真实存在的机型，正确来源是 datadir。
+
+## Snapmaker（快造）vendor 迁移（2026-12-30 17:54）
+
+方法与 BBL 完全一致（目录式 vendor + 重建缓存），换的是快造自己那份 Orca 的 vendor。
+
+**源的选择**：`Snapmaker_Orca` 是 AppImage，运行中挂在 `/tmp/.mount_snapman*/resources/profiles/Snapmaker`（vendor `02.03.11.00`，119 个 machine、396 个 filament、112 个 process、**19 张封面**）。它的数据目录 `~/.config/Snapmaker_Orca/system/` 版本相同但**没有封面**，所以取挂载点那份。挂载点在 AppImage 退出后就没了，要先确认 Orca 没占用再 rsync。
+
+**多云版原状**：`resources/profiles/` 下只有 `Snapmaker.opc`（Orca 内置缓存，含 U1/A350/A250/J1/Artisan）+ 一批封面素材，**没有 `Snapmaker.json`**。所以这次不是"覆盖"，而是新建目录式 vendor 并让旧缓存退役。
+
+```bash
+M=/tmp/.mount_snapmanXXXX/resources/profiles; O=~/.local/opt/orca-multicloud/resources/profiles
+BK=~/.local/opt/orca-multicloud/backup-snapmaker.$(date +%H%M%S); mkdir -p "$BK"
+cp -a "$O/Snapmaker" "$O/Snapmaker.opc" "$BK/"
+rsync -a --delete "$M/Snapmaker/" "$O/Snapmaker/"
+cp -a "$M/Snapmaker.json" "$O/Snapmaker.json"
+mv "$O/Snapmaker.opc" "$BK/Snapmaker.opc.retired"
+rm -f ~/.config/OrcaSlicer-MultiCloud/system/Snapmaker.opc
+```
+
+**验证**
+
+- Orca 启动后把 vendor 完整镜像到 `~/.config/OrcaSlicer-MultiCloud/system/`：`Snapmaker.json`（与 resources 中 `cmp` 一致）+ `Snapmaker/{machine:119, filament:396, process:112}`，目录时间戳就是本次启动时间 —— 说明解析与安装都通过。
+- 机型 19 个：A250/A250 BKit/Dual（含 QS+B Kit、QSKit）、A350 同系列、J1、Artisan、**U1**；封面 19 张齐全，`Snapmaker U1_cover.png` 在位。
+- 启动日志无 error / 无 vendor 加载失败提示。
+- `Snapmaker.opc` 不再生成（目录式 vendor 直接读目录，与 BBL 那种"从 .opc 重建"不同）—— 不是故障。
+
+**注意**
+
+- `fdm_a400` / `fdm_common` / `fdm_klipper` / `fdm_linear2` / `fdm_toolchanger` 是机型族定义，不是可选机型；可选机型以带喷嘴变体的 `Snapmaker X (0.4 nozzle)` 为准。
+- 迁移前 `Snapmaker.opc` 里那段历史耗材名会被新 vendor 的 396 个 filament 取代；快造云模块只按机型名匹配设备（`Snapmaker U1` 等），名称未变，不受影响。
+- 回退：把 `backup-snapmaker.175426/` 里的 `Snapmaker/`、`Snapmaker.opc` 拷回，删 `Snapmaker.json` 与 `system/Snapmaker*` 后重启。

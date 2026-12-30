@@ -1,3 +1,6 @@
+> **InkBlade Slicer**（墨刃切片）— 基于 [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 修改的多云端切片器，按 **AGPL-3.0** 发布。
+> 相对上游的改动、多云端支持与构建说明见仓库内 `构建部署速查.md`、`变更记录-*.md` 与 `src/slic3r/Cloud/`。原 OrcaSlicer 版权与许可证见 `LICENSE.txt` 与关于对话框。
+
 <div align="center">
 
 <picture>

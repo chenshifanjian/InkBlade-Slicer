@@ -122,30 +122,27 @@ class MakerPane final : public wxPanel {
     }
     enum class Source { Picker, WebDownload, SelectedProfile };
     std::function<void(std::string, bool)> openProject;
-    bool favorites = false, pendingAccount = false;
-    void account(bool collections) {
+    bool pendingAccount = false;
+    // The web sign-in entry only needs the official landing page: collections now live inside
+    // the catalog page itself, so this pane no longer drives a separate favourites route.
+    void account() {
         if (!ready || !current()) return;
         if (authorizing) { report("正在使用拓竹云登录，请稍候"); return; }
-        favorites = collections; pendingAccount = true;
+        pendingAccount = true;
         status->SetLabel(wxString::FromUTF8("正在打开官网…"));
         view->LoadURL(base + "/zh");
     }
     void accountReady() {
-        status->SetLabel(wxString::FromUTF8(favorites ? "登录后从头像进入收藏夹" : "请在官网确认账号"));
-        wxString script = wxString::FromUTF8(R"MW((function(want){
+        status->SetLabel(wxString::FromUTF8("请在官网确认账号"));
+        view->RunScriptAsync(wxString::FromUTF8(R"MW((function(){
           let tries=0;
           const timer=setInterval(()=>{
             if (++tries>24 || location.pathname!='/zh') {clearInterval(timer);return;}
             const visible=e=>e.getBoundingClientRect().width>0;
             const login=[...document.querySelectorAll('button')].find(e=>visible(e)&&/^(登录|Log In|Sign In)$/i.test(e.innerText.trim()));
             if(login){ clearInterval(timer);login.click();return; }
-            if(!want)return;
-            const link=[...document.links].find(a=>a.origin===location.origin && /^\/zh\/@[^/]+\/collections\/?$/.test(a.pathname) && /^(我的收藏|收藏夹|My Collections|Collections)$/i.test(a.innerText.trim()) && a.closest('header,nav,[role=menu]'));
-            if(link){clearInterval(timer);location.assign(link.href);}
           },350);
-        })(FLAG))MW");
-        script.Replace("FLAG",favorites ? "true" : "false");
-        view->RunScriptAsync(script);
+        })())MW"));
     }
     void importFile(const wxString& file, Source source) {
         if (!current()) return;
@@ -340,8 +337,7 @@ public:
             bar->Add(b,0,wxALIGN_CENTER_VERTICAL|wxALL,FromDIP(5)); return b;
         };
         models=button(wxString::FromUTF8("在线模型"),[this]{open(false);});
-        button(wxString::FromUTF8("我的收藏"),[this]{account(true);});
-        button(wxString::FromUTF8("网页登录"),[this]{account(false);});
+        button(wxString::FromUTF8("网页登录"),[this]{account();});
         button(wxString::FromUTF8("导入 3MF"),[this]{
             wxString folder;
 #ifdef __linux__

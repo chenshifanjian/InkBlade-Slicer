@@ -1,256 +1,182 @@
-> **InkBlade Slicer**（墨刃切片）— 基于 [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 修改的多云端切片器，按 **AGPL-3.0** 发布。
-> 相对上游的改动、多云端支持与构建说明见仓库内 `构建部署速查.md`、`变更记录-*.md` 与 `src/slic3r/Cloud/`。原 OrcaSlicer 版权与许可证见 `LICENSE.txt` 与关于对话框。
+# InkBlade Slicer · 墨刃切片
 
-<div align="center">
+<p align="center">
+  <img src="resources/images/splash_logo.svg" width="260" alt="InkBlade Slicer" />
+</p>
 
-<picture>
-  <img alt="OrcaSlicer logo" src="resources/images/OrcaSlicer.png" width="15%" height="15%">
-</picture>
+<p align="center">
+  <a href="LICENSE.txt"><img alt="License" src="https://img.shields.io/badge/license-AGPL--3.0-blue.svg" /></a>
+  <a href="https://github.com/OrcaSlicer/OrcaSlicer"><img alt="Upstream" src="https://img.shields.io/badge/upstream-OrcaSlicer-2b6cb0.svg" /></a>
+  <img alt="Status" src="https://img.shields.io/badge/status-developing-orange.svg" />
+</p>
 
-<a href="https://trendshift.io/repositories/15552" target="_blank"><img src="https://trendshift.io/api/badge/repositories/15552" alt="OrcaSlicer%2FOrcaSlicer | Trendshift" style="width: 250px; height: 55px;" width="250" height="55"/></a>
+> 一个切片器，三朵厂商云。**InkBlade Slicer** 是基于 [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 的多云端 3D 打印切片器：
+> 在同一套界面里分别登录 **拓竹云 / 闪铸云 / 快造云**，三家设备统一展示、统一选择、按品牌分别控制。
+> 不必为了不同品牌的打印机装三个切片器。
 
-[![GitHub Repo stars](https://img.shields.io/github/stars/OrcaSlicer/OrcaSlicer)](https://github.com/OrcaSlicer/OrcaSlicer/stargazers) [![Build all](https://img.shields.io/github/actions/workflow/status/OrcaSlicer/OrcaSlicer/main_build_status.yml?label=Build%20all)](https://github.com/OrcaSlicer/OrcaSlicer/actions/workflows/build_all.yml)
+---
 
-OrcaSlicer: an open source Next-Gen Slicing Software for Precision 3D Prints.  
-Optimize your prints with ultra-fast slicing, intelligent support generation, and seamless printer compatibility—engineered for perfection.
+## 目录
 
-# Official links and community
+- [功能](#功能)
+- [支持矩阵](#支持矩阵)
+- [快速开始](#快速开始)
+- [多云端架构](#多云端架构)
+- [目录结构](#目录结构)
+- [从上游同步](#从上游同步)
+- [已知限制](#已知限制)
+- [许可证与致谢](#许可证与致谢)
 
-#### Official Website:
+---
 
-<a href="https://www.orcaslicer.com/" style="font-size:2em;">OrcaSlicer.com</a>
+## 功能
 
-#### Github Repository:
+### 1. 三家厂商云，三个独立账号模块
 
-<a href="https://github.com/OrcaSlicer/OrcaSlicer"><img src="https://img.shields.io/badge/OrcaSlicer-181717?style=flat&logo=github&logoColor=white" width="200" alt="GitHub Logo"/> </a>
+| 能力 | 说明 |
+|---|---|
+| 独立登录 / 退出 | 拓竹云、闪铸云、快造云各自登录、各自退出，互不影响（对齐官方 App 的退出体验） |
+| 登录态本地保存 | 启动后自动恢复；账号令牌只保存在本机配置目录，不上传 |
+| 头像 / 昵称回显 | 登录成功后首页账号区显示厂商头像、昵称、设备数量，并带状态指示 |
+| 统一登录面板 | 首页账号区并列四家（含 Orca Cloud），点按展开对应登录面板 |
 
-#### Follow us:
+### 2. 统一设备页
 
-<a href="https://twitter.com/real_OrcaSlicer"><img src="https://img.shields.io/badge/real__OrcaSlicer-000000?style=flat&logo=x&logoColor=white" width="200" alt="X Logo"/> </a>  
-<a href="https://www.youtube.com/@OfficialOrcaSlicer"><img src="https://img.shields.io/badge/OfficialOrcaSlicer-FF0000?style=flat&logo=youtube&logoColor=white" width="200" alt="YouTube Logo"/> </a>
+- 拓竹、闪铸、快造的设备**平铺在同一列表**，不做品牌分类；
+- 单一设备选择器即可切换任意机器，切换不闪屏；
+- 选中设备后展示该品牌能提供的状态信息（温度、任务、耗材等，按厂商接口能力不同而异）；
+- 设备行与厂商模块解耦，新增厂商只需实现一个 CloudModule。
 
-#### Join our Discord community:
+### 3. 云控制与在线模型
 
-<a href="https://discord.gg/P4VE9UY9gJ"><img src="https://img.shields.io/badge/-Discord-5865F2?style=flat&logo=discord&logoColor=fff" width="200" alt="discord logo"/> </a>
+- **拓竹**：云状态、局域网控制、打印任务下发；
+- **闪铸**：闪铸云设备列表与状态、任务下发（AD5X 实测）；
+- **快造**：通过官方云工作区查看 / 控制 U1；
+- **在线模型库**：内嵌 MakerWorld、快造工坊、闪铸工坊，登录拓竹云后 MakerWorld 自动登录；
+  页面内「下载并打开」直接把 3MF 拉进切片器，无需再手动导入。
 
-<table border="2" style="border-color: #ffa500; background-color:rgb(232, 220, 180); color: #856404;">
-<tr>
-<td>
-<strong>⚠️ CAUTION:</strong><br>
-Several clickbait and malicious websites, such as <b>orca-slicer[.]com</b> and <b>orcaslicer[.]net</b>, are pretending to be the official OrcaSlicer site. These sites may redirect you to dangerous downloads or contain misleading information.<br>
-<b>Our only official website is <a href="https://www.orcaslicer.com/">www.orcaslicer.com</a>.</b><br><br>
-If you come across any of these in search results, please <b>report them</b> as unsafe or phishing to help keep the community secure with:<br>
- - <a href="https://safebrowsing.google.com/safebrowsing/report_phish/">Google Safe Browsing</a><br>
- - <a href="https://www.microsoft.com/en-us/wdsi/support/report-unsafe-site">Microsoft Security Intelligence</a><br>
- - <a href="https://ipthreat.net/tools/reportphishing">IPThreat</a>
-</td>
-</tr>
-</table>
+### 4. 机型 / 耗材预设
 
-</div>
+从各厂商官方切片器迁移的机型与耗材预设，包含 Bambu Lab（含 P3C 等新机型）、
+Snapmaker U1、FlashForge AD5X 等；可在预设管理里自由增删，不做强制分类。
 
-# Main features
+### 5. 工程向改动
 
-- **[Advanced Calibration Tools](https://www.orcaslicer.com/wiki/calibration_guide)**  
-  Comprehensive suite: temperature towers, flow rate, retraction & more for optimal performance.
-- **[Precise Wall](https://www.orcaslicer.com/wiki/quality_settings_precision#precise-wall) and [Seam Control](https://www.orcaslicer.com/wiki/quality_settings_seam)**  
-  Adjust outer wall spacing and apply scarf seams to enhance print accuracy.
-- **[Sandwich Mode](https://www.orcaslicer.com/wiki/quality_settings_wall_and_surfaces#innerouterinner) and [Polyholes](https://www.orcaslicer.com/wiki/quality_settings_precision#polyholes) Support**  
-  Use varied infill [patterns](https://www.orcaslicer.com/wiki/strength_settings_patterns) and accurate hole shapes for improved clarity.
-- **[Overhang](https://www.orcaslicer.com/wiki/quality_settings_overhangs) and [Support Optimization](https://www.orcaslicer.com/wiki#support-settings)**  
-  Modify geometry for printable overhangs with precise support placement.
-- **[Granular Controls and Customization](https://www.orcaslicer.com/wiki#process-settings)**  
-  Fine-tune print speed, layer height, pressure, and temperature with precision.
-- **Network Printer Support**  
-  Seamless integration with Klipper, PrusaLink, and OctoPrint for remote control.
-- **[Mouse Ear Brims](https://www.orcaslicer.com/wiki/others_settings_brim) & [Adaptive Bed Mesh](https://www.orcaslicer.com/wiki/printer_basic_information_adaptive_bed_mesh)**  
-  Automatic brims and adaptive mesh calibration ensure consistent adhesion.
-- **User-Friendly Interface**  
-  Intuitive drag-and-drop design with pre-made profiles for popular printers.
-- **[Open-Source](https://github.com/OrcaSlicer/OrcaSlicer) & [Community Driven](https://discord.gg/P4VE9UY9gJ)**  
-  Regular updates fueled by continuous community contributions.
-- **Wide Printer Compatibility**  
-  Supports a broad range of printers: Bambu Lab, Prusa, Creality, Voron, and more.
-- **[Belt Printer Support](https://www.orcaslicer.com/wiki/belt_printing)**  
-  Slice for belt / conveyor (infinite-Z) printers, with belt-aware supports and a tilted-bed preview. Contributed by [Joseph Robertson (@HarrierPigeon)](https://github.com/HarrierPigeon).
-- **[IDEX/IQEX Parallel Printing Support](https://www.orcaslicer.com/wiki/idex_iqex_parallel_printing)**  
-  Print copies or mirror images of a part on every carriage of an IDEX or IQEX printer at once, with the mode chosen per plate and nozzle clearance zones shown on the bed. Contributed by [Clifford (@cgarwood82)](https://github.com/cgarwood82).
-- Additional features can be found in the [change notes](https://github.com/OrcaSlicer/OrcaSlicer/releases/).
+- 云厂商模块化：`Core`（注册表 / 设备行 / 模块接口）+ `Providers/<厂商>`（模块 + 界面面板）；
+- 启动与运行优化：隐藏页延迟渲染、模型库增量渲染、云登录状态去抖、云刷新合并；
+- 稳定性：WebKit 子进程崩溃自恢复、启动阶段 BBL 网络插件阻塞诊断与超时兜底。
 
-# Wiki
+## 支持矩阵
 
-The [wiki](https://www.orcaslicer.com/wiki) aims to provide a detailed explanation of the slicer settings, including how to maximize their use and how to calibrate and set up your printer.
+> 以 **Linux** 构建实测为准；能力随厂商固件与账号状态变化，标注 ✅ 表示本机实测通过。
 
-- **[Access the wiki here](https://www.orcaslicer.com/wiki)**
-- **[Contribute to the wiki](https://www.orcaslicer.com/wiki/how_to_wiki)**
+| 能力 | 拓竹 Bambu Lab | 闪铸 FlashForge | 快造 Snapmaker |
+|---|---|---|---|
+| 厂商云登录 / 退出 | ✅ | ✅ | ✅ |
+| 账号信息回显（头像 / 昵称） | ✅ | ✅ | ✅ |
+| 云设备列表 | ✅ | ✅ | ✅ |
+| 设备状态监控 | ✅ | ✅ | ⚠️ 部分 |
+| 云端任务下发 | ✅ | ✅ AD5X | ⚠️ 开发中 |
+| 局域网控制 | ✅ | ✅ | ⚠️ |
+| 在线模型库 | ✅ MakerWorld | ✅ 闪铸工坊 | ✅ 快造工坊 |
+| 模型库「下载并打开」 | ✅ | ✅ | ✅ |
 
-# Download
+## 快速开始
 
-## Stable Release
+### 依赖
 
-📥 **[Download the Latest Stable Release](https://github.com/OrcaSlicer/OrcaSlicer/releases/latest)**  
-Visit our GitHub Releases page for the latest stable version of OrcaSlicer, recommended for most users.  
-Windows and macOS release and nightly builds are code signed.
+Linux（Arch / Debian / Ubuntu）需要：`cmake ≥ 3.13`、`ninja`、`gcc/clang`、`boost`、`wxWidgets 3.0+`、
+`openssl`、`curl`、`tbb`、`eigen`、`glew`、`glu`、`gtk3`、`libsoup`、`webkit2gtk`、`python3`。
+完整依赖清单见上游 [How to build](https://www.orcaslicer.com/wiki/how_to_build)。
 
-## Nightly Builds
+### 编译
 
-🌙 **[Download the Latest Nightly Build](https://github.com/OrcaSlicer/OrcaSlicer/releases/tag/nightly-builds)**  
-Explore the latest developments in OrcaSlicer with our nightly builds. Feedback on these versions is highly appreciated.
+```bash
+git clone https://github.com/chenshifanjian/InkBlade-Slicer.git
+cd InkBlade-Slicer
+git checkout team/multicloud
 
-# How to install
-
-## Windows
-
-Download the **Windows Installer exe** for your preferred version from the [releases page](https://github.com/OrcaSlicer/OrcaSlicer/releases). Both `x64` and `arm64` installers are published — pick the one matching your CPU.
-
-- *For convenience there is also a portable build available.*
-    <details>
-    <summary>Troubleshooting</summary>
-
-  - *If you have troubles to run the build, you might need to install following runtimes:*
-  - [MicrosoftEdgeWebView2RuntimeInstallerX64](https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v1.0.10-sf2/MicrosoftEdgeWebView2RuntimeInstallerX64.exe)
-    - [Details of this runtime](https://aka.ms/webview2)
-    - [Alternative Download Link Hosted by Microsoft](https://go.microsoft.com/fwlink/p/?LinkId=2124703)
-  - [vcredist2019_x64](https://github.com/OrcaSlicer/OrcaSlicer/releases/download/v1.0.10-sf2/vcredist2019_x64.exe)
-    - [Alternative Download Link Hosted by Microsoft](https://aka.ms/vs/17/release/vc_redist.x64.exe)
-    - This file may already be available on your computer if you've installed visual studio.  Check the following location: `%VCINSTALLDIR%Redist\MSVC\v142`
-    </details>
-
-### Microsoft Store
-
-Install from the [Microsoft Store](https://apps.microsoft.com/detail/9mv6gl23xm59) when you prefer a Store-signed package (helps on Windows 11 Smart App Control).
-
-### Windows Package Manager
-
-```shell
-winget install --id=SoftFever.OrcaSlicer -e
+./build_linux.sh -B build -j "$(nproc)"
+# 产物：build/src/Release/orca-slicer
 ```
 
-## Mac
+### 运行
 
-1. Download the universal DMG, which runs on both Apple Silicon and Intel Macs.
-2. Drag OrcaSlicer.app to Application folder.
-3. *If you want to run a build from a PR, you also need to follow the instructions below:*
-
-    <details>
-    <summary>Quarantine</summary>
-
-    - Option 1 (You only need to do this once. After that the app can be opened normally.):
-      - Step 1: Hold _cmd_ and right click the app, from the context menu choose **Open**.
-      - Step 2: A warning window will pop up, click _Open_
-
-    - Option 2:
-      Execute this command in terminal:
-
-      ```shell
-      xattr -dr com.apple.quarantine /Applications/OrcaSlicer.app
-      ```
-
-    - Option 3:
-        - Step 1: open the app, a warning window will pop up  
-            ![mac_cant_open](./SoftFever_doc/mac_cant_open.png)
-        - Step 2: in `System Settings` -> `Privacy & Security`, click `Open Anyway`:  
-            ![mac_security_setting](./SoftFever_doc/mac_security_setting.png)
-    </details>
-
-### Homebrew Cask
-
-```shell
-brew install --cask orcaslicer
+```bash
+./build/src/Release/orca-slicer
 ```
 
-The [Homebrew cask](https://formulae.brew.sh/cask/orcaslicer) installs the official macOS DMG from [GitHub Releases](https://github.com/OrcaSlicer/OrcaSlicer/releases).
+首次启动建议在首页完成三家云的登录，再进入设备页查看设备。
 
-## Linux
+### 厂商网络插件（非自由组件）
 
-### Flathub (Recommended)
+与上游一致，拓竹网络插件（`libbambu_networking_*.so`）属于厂商非自由组件，**本仓库不附带**，
+需自行从官方渠道获取并放入运行时配置目录的 `plugins/` 下。闪铸、快造的云访问由本项目的
+云端模块（`src/slic3r/Utils/*Cloud*Agent*`）与 `multicloud/` 中的实现完成。
 
-OrcaSlicer is available through FlatHub:
+## 多云端架构
 
-<a href='https://flathub.org/apps/com.orcaslicer.OrcaSlicer'><img width='240' alt='Download on Flathub' src='https://dl.flathub.org/assets/badges/flathub-badge-en.png'/></a>
+```
+src/slic3r/Cloud/
+├── Core/                      # 与厂商无关的框架
+│   ├── CloudModule.hpp        # 模块接口：登录/登出/设备/状态/下发
+│   ├── CloudModuleRegistry    # 模块注册表
+│   └── DeviceRow.hpp          # 统一设备行模型
+├── Providers/
+│   ├── Bambu/                 # 拓竹模块 + 账号面板 + MakerWorld
+│   ├── Flashforge/            # 闪铸模块 + 账号面板 + 闪铸工坊
+│   └── Snapmaker/             # 快造模块 + 账号面板 + 快造工坊
+└── README.md                  # 模块契约与接入说明
 
-Install from the command line:
-
-```shell
-flatpak install flathub com.orcaslicer.OrcaSlicer
-flatpak run com.orcaslicer.OrcaSlicer
+multicloud/                    # Python 侧启动器、云面板、探针与校验脚本
+resources/web/homepage/        # 首页账号区与设备选择器（JS/HTML）
+resources/web/{flashlibrary,snaplibrary}/   # 闪铸 / 快造 工坊内嵌页
 ```
 
-It can also be installed through graphical software managers (KDE Discover, GNOME Software, etc.) when Flathub is enabled. Search for **OrcaSlicer** in your software center.
+设计原则：**界面统一、底层独立**。厂商差异被限制在各自的 Provider 内，设备页只消费统一设备行。
 
-### AppImage
+## 目录结构
 
-AppImages are published for both **x86_64** and **aarch64** (ARM64). Pick the file matching your CPU — the ARM64 build has `aarch64` in its name (e.g. `OrcaSlicer_Linux_AppImage_Ubuntu2404_aarch64_*.AppImage`).
-
- 1. Download App image from the [releases page](https://github.com/OrcaSlicer/OrcaSlicer/releases).
- 2. Double click the downloaded file to run it.
-
- 3. If you run into trouble executing it, try this command in the terminal:
-    `chmod +x /path_to_appimage/OrcaSlicer_Linux.AppImage`
-
-# How to Compile
-
-All updated build instructions for Windows, macOS, and Linux are now available on the official [OrcaSlicer Wiki - How to build](https://www.orcaslicer.com/wiki/how_to_build) page.
-
-Please refer to the wiki to ensure you're following the latest and most accurate steps for your platform.
-
-# Klipper Note
-
-If you're running Klipper, it's recommended to add the following configuration to your `printer.cfg` file.
-
-```gcode
-# Enable object exclusion
-[exclude_object]
-
-# Enable arcs support
-[gcode_arcs]
-resolution: 0.1
+```
+CMakeLists.txt / build_linux.sh   构建入口
+src/slic3r/GUI/                   主界面（含首页账号区、设备页、WebView 对话框）
+src/slic3r/Cloud/                 多云模块框架与各厂商模块
+src/slic3r/Utils/                 云 Agent、设备代理
+multicloud/                       启动脚本、云控制面板、自动化校验
+resources/web/                    首页、在线模型库页面
+deps / deps_src                   第三方依赖
 ```
 
-# Supports
+## 从上游同步
 
-**OrcaSlicer** is an open-source project, and we're deeply grateful to all our sponsors and backers.  
-Their generous support helps fund filaments and other essential 3D printing materials for the project.  
-Thank you! :)
+```bash
+git remote add upstream https://github.com/OrcaSlicer/OrcaSlicer.git
+git fetch upstream
+git merge upstream/main          # 或 rebase
+```
 
-## Sponsors
+已知冲突点：
 
-<table>
-<tr>
-<td>
-<a href="https://qidi3d.com/" style="display:inline-block; border-radius:8px; background:#fff;">
-  <img src="SoftFever_doc\sponsor_logos\QIDI.png" alt="QIDI" width="100" height="100">
-</a>
-</td>
-<td>
-<a href="https://bigtree-tech.com/" style="display:inline-block; border-radius:8px; background:#222;">
-    <img src="SoftFever_doc\sponsor_logos\BigTreeTech.png" alt="BIGTREE TECH" width="100" height="100">
-</a>
-</td>
-</tr>
-</table>
+- `CMakeLists.txt` 中的云模块/UI 源文件是**显式列表**，上游新增文件需要补进来；
+- 云端相关头文件在 `src/slic3r/Utils/CMakeLists.txt` 中同样需要登记；
+- 预设迁移脚本 `scripts/stage_*_machines.py` 依赖厂商切片器安装目录，仅开发机可用。
 
-## Backers:
+## 已知限制
 
-**Ko-fi supporters** ☕: [Backers list](https://github.com/user-attachments/files/16147016/Supporters_638561417699952499.csv)
+- 目前仅 **Linux** 构建验证；Windows / macOS 尚未适配打包。
+- 快造云的「任务下发」未完全打通；快造设备状态以官方云工作区为准。
+- 厂商云接口不公开，官方更新可能导致登录或设备接口变动，需要同步调整。
+- 登录态有效期由厂商决定，长连接场景下可能被官方服务器要求重新登录。
+- 本项目不附带任何厂商闭源组件，也不提供绕过厂商授权的方式。
 
-## Support the project
+## 许可证与致谢
 
-<a href="https://github.com/sponsors/SoftFever"><img src="https://img.shields.io/badge/GitHub%20Sponsors-30363D?style=flat&logo=GitHub-Sponsors&logoColor=EA4AAA" height="50"></a>  
-<a href="https://ko-fi.com/G2G5IP3CP"><img src="https://img.shields.io/badge/Support_me_on_Ko--fi-FF5E5B?style=flat&logo=ko-fi&logoColor=white" height="50"></a>  
-<a href="https://paypal.me/softfever3d"><img src="https://img.shields.io/badge/PayPal-003087?style=flat&logo=paypal&logoColor=fff" height="50"></a>
+- **InkBlade Slicer** 依据 [GNU AGPL-3.0](LICENSE.txt) 发布；衍生自 OrcaSlicer，同样受 AGPL-3.0 约束。
+- 上游：[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer)（AGPL-3.0）；
+  其历史可上溯至 [Bambu Studio](https://github.com/bambulab/BambuStudio)、
+  [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) 与 [Slic3r](https://github.com/Slic3r/Slic3r)。
+- Bambu 网络插件基于 Bambu Lab 的非自由库，属可选组件，本仓库不包含。
+- OrcaSlicer 的 Logo 由社区成员 Justin Levine 设计；InkBlade Slicer 的 Logo 由「墨刃工坊」设计。
 
-## Some Background
-
-Open-source slicing has always been built on a tradition of collaboration and attribution. [Slic3r](https://github.com/Slic3r/Slic3r), created by Alessandro Ranellucci and the RepRap community, laid the foundation. [PrusaSlicer](https://github.com/prusa3d/PrusaSlicer) by Prusa Research built on Slic3r and acknowledged that heritage. [Bambu Studio](https://github.com/bambulab/BambuStudio) in turn forked from PrusaSlicer, and [SuperSlicer](https://github.com/supermerill/SuperSlicer) by @supermerill extended PrusaSlicer with community-driven enhancements. Each project carried the work of its predecessors forward, crediting those who came before.
-
-OrcaSlicer began in that same spirit, drawing from BambuStudio, PrusaSlicer, and ideas inspired by CuraSlicer and SuperSlicer. But it has since grown far beyond its origins. Through relentless innovation — introducing advanced calibration tools, precise wall and seam control, tree supports, adaptive slicing, and hundreds of other features — OrcaSlicer has become the most widely used and actively developed open-source slicer in the 3D printing community. Many of its innovations have been adopted by other slicers, making it a driving force for the entire industry.
-
-The OrcaSlicer logo was designed by community member [Justin Levine](https://github.com/jal-co).
-
-# License
-
-- **OrcaSlicer** is licensed under the GNU Affero General Public License, version 3.
-- The **GNU Affero General Public License**, version 3 ensures that if you use any part of this software in any way (even behind a web server), your software must be released under the same license.
-- OrcaSlicer includes a **pressure advance calibration pattern test** adapted from Andrew Ellis' generator, which is licensed under GNU General Public License, version 3. Ellis' generator is itself adapted from a generator developed by Sineos for Marlin, which is licensed under GNU General Public License, version 3.
-- The **Bambu networking plugin** is based on non-free libraries from BambuLab. It is optional to OrcaSlicer and provides extended functionalities for Bambulab printer users.
+**免责声明**：本项目与 OrcaSlicer 官方、Bambu Lab、Snapmaker、FlashForge 均无关联，也不是官方产品。
+使用本项目登录厂商云、下发打印任务所产生的账号与设备风险由使用者自行承担。

@@ -230,7 +230,8 @@ body{
   }
 
   function hydrate(root){
-    var imgs = root.querySelectorAll('img[data-src]');
+    // Only images that have not been assigned a src yet: appended pages never re-touch old cards.
+    var imgs = root.querySelectorAll('img[data-src]:not([src])');
     for (var i = 0; i < imgs.length; i++){
       (function(img){
         img.src = img.dataset.src;
@@ -254,6 +255,19 @@ body{
     $('#count').textContent = state.items.length + (state.total ? ' / ' + state.total : '');
   }
 
+  // Appending a page must not rebuild the cards already on screen: their <img> elements
+  // would be thrown away and every cover re-decoded, which costs a full reflow on each scroll.
+  function appendCards(from){
+    // card() escapes every vendor field through esc(); nothing here is raw markup.
+    var g = $('#grid');
+    var html = '';
+    for (var i = from; i < state.items.length; i++) html += card(state.items[i]);
+    if (!html) return;
+    g.insertAdjacentHTML('beforeend', html);
+    hydrate(g);
+    $('#count').textContent = state.items.length + (state.total ? ' / ' + state.total : '');
+  }
+
   function load(reset){
     if (state.busy) return;
     if (reset){
@@ -269,7 +283,8 @@ body{
       state.items = reset ? L : state.items.concat(L);
       state.done = L.length < PS || state.items.length >= state.total;
       state.page++;
-      render();
+      if (reset || !$('#grid').querySelector('.card')) render();
+      else appendCards(state.items.length - L.length);
     }).catch(function(e){
       if (reset) $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="big">加载失败</div>' + esc(e.message) + '</div>';
       else window.snapToast && window.snapToast('加载更多失败：' + e.message, true);

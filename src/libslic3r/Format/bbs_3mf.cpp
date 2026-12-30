@@ -9811,9 +9811,6 @@ bool bbs_3mf_is_published(const std::string &path)
     mz_zip_archive_file_stat stat;
     if (!mz_zip_reader_file_stat(&archive, index, &stat))
         return false;
-    std::string xml(stat.m_uncomp_size, '\0');
-    if (!mz_zip_reader_extract_to_mem(&archive, index, xml.data(), xml.size(), 0))
-        return false;
 
     XML_Parser parser = XML_ParserCreate(nullptr);
     if (parser == nullptr)
@@ -9828,11 +9825,28 @@ bool bbs_3mf_is_published(const std::string &path)
     XML_SetExternalEntityRefHandler(parser, nullptr);
     XML_SetEntityDeclHandler(parser, nullptr);
 
-    const XML_Status status = XML_Parse(parser, xml.data(), static_cast<int>(xml.size()), 1);
+    // Feed the XML to the parser as it is inflated instead of decompressing the whole model
+    // into a std::string first: a large project would otherwise hold its full uncompressed
+    // XML in memory just to read one metadata flag. Stopping on the flag also stops inflation.
+    struct FeedState { PublishedXmlProbe* probe; mz_uint64 size; } feed_state{&probe, stat.m_uncomp_size};
+    auto feed = [](void* opaque, mz_uint64 ofs, const void* buf, size_t n) -> size_t {
+        auto* st = static_cast<FeedState*>(opaque);
+        const bool last = ofs + n == st->size;
+        if (XML_Parse(st->probe->parser, static_cast<const char*>(buf), static_cast<int>(n), last ? 1 : 0) != XML_STATUS_OK)
+            return 0; // abort the extraction: the probe stopped on the flag or the XML is broken
+        return n;
+    };
+    mz_uint64 extracted = 0;
+    if (stat.m_uncomp_size == 0)
+        XML_Parse(parser, "", 0, 1);
+    else
+        extracted = mz_zip_reader_extract_to_callback(&archive, index, feed, &feed_state, 0);
+
     // XML_StopParser(parser, false) from the end handler makes XML_Parse return
     // XML_STATUS_ERROR with XML_ERROR_ABORTED - treat that as success (we stopped on the flag).
-    const bool parse_ok = (status == XML_STATUS_OK) ||
-                          (XML_GetErrorCode(parser) == XML_ERROR_ABORTED && probe.found);
+    const XML_Error error_code = XML_GetErrorCode(parser);
+    const bool parse_ok = (extracted == stat.m_uncomp_size && error_code == XML_ERROR_NONE) ||
+                          (error_code == XML_ERROR_ABORTED && probe.found);
     XML_ParserFree(parser);
 
     if (!parse_ok)

@@ -256,7 +256,8 @@ body{
   }
 
   function hydrate(root){
-    var imgs = root.querySelectorAll('img[data-src]');
+    // Only images that have not been assigned a src yet: appended pages never re-touch old cards.
+    var imgs = root.querySelectorAll('img[data-src]:not([src])');
     for (var i = 0; i < imgs.length; i++){
       (function(img){
         img.src = img.dataset.src;
@@ -282,6 +283,19 @@ body{
     if (reset) $('#scroll').scrollTop = 0;
   }
 
+  // Appending a page keeps the cards already on screen: their <img> elements stay, so no
+  // cover is re-decoded and the browser does not reflow the whole grid.
+  function appendCards(from){
+    // card() escapes every vendor field through esc(); nothing here is raw markup.
+    var g = $('#grid');
+    var html = '';
+    for (var i = from; i < state.items.length; i++) html += card(state.items[i]);
+    if (!html) return;
+    g.insertAdjacentHTML('beforeend', html);
+    hydrate(g);
+    $('#count').textContent = state.items.length + (state.more ? '+' : '');
+  }
+
   function load(reset){
     if (state.busy) return;
     if (reset){
@@ -297,7 +311,8 @@ body{
       state.items = reset ? L : state.items.concat(L);
       state.more = !!(d && d.hasMore);
       state.page = page + 1;
-      render(reset);
+      if (reset || !$('#grid').querySelector('.card')) render(reset);
+      else appendCards(state.items.length - L.length);
     }).catch(function(e){
       if (reset)
         $('#grid').innerHTML = '<div class="empty" style="grid-column:1/-1"><div class="big">加载失败</div>' + esc(e.message) + '</div>';

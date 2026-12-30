@@ -96,7 +96,10 @@ git clone https://github.com/chenshifanjian/InkBlade-Slicer.git
 cd InkBlade-Slicer
 git checkout team/multicloud
 
-./build_linux.sh -B build -j "$(nproc)"
+./build_linux.sh -u                 # 首次：安装系统依赖（需要 sudo）
+./build_linux.sh -dsi -j "$(nproc)" # 编依赖 + 切片器 + AppImage
+# 依赖已编过时，只编切片器：
+# ./build_linux.sh -si -j "$(nproc)"
 # 产物：build/src/Release/orca-slicer
 ```
 

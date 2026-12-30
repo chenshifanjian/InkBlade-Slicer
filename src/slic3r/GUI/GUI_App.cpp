@@ -20,6 +20,7 @@
 #include "WebUserLoginDialog.hpp"
 #include "WebViewDialog.hpp"
 #ifdef __linux__
+#include "slic3r/Cloud/Providers/Bambu/UI/MakerProfile.hpp"
 #include "slic3r/Cloud/Providers/Snapmaker/UI/SnapPane.hpp"
 #include "slic3r/Cloud/Providers/Flashforge/UI/FlashPane.hpp"
 #endif
@@ -5622,6 +5623,14 @@ void GUI_App::post_logout_to_webview(const std::string& provider)
 void GUI_App::request_user_logout(const std::string& provider/* = ORCA_CLOUD_PROVIDER*/, bool user_initiated)
 {
     if (m_agent && m_agent->is_user_login(provider)) {
+#ifdef __linux__
+        // Closing the app or a transient disconnect must not sign out the site.
+        if (user_initiated && provider == BBL_CLOUD_PROVIDER && app_config) {
+            const auto account = m_agent->get_user_id(BBL_CLOUD_PROVIDER);
+            if (!account.empty() && !Maker::forgetProfile(data_dir(), account, app_config->get_country_code() == "CN"))
+                BOOST_LOG_TRIVIAL(warning) << "MakerWorld: local web profile cleanup incomplete";
+        }
+#endif
         m_agent->user_logout(true, provider);
         app_config->set_cloud_logged_in(m_agent->is_user_login(ORCA_CLOUD_PROVIDER));
 

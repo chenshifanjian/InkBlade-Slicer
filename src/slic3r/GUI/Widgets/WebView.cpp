@@ -336,7 +336,7 @@ static WebViewRef *webview_ref(wxWebView *webView)
 #ifdef __linux__
 // WebKitGTK's own User-Agent with the tags the bundled pages (globalapi.js) and Bambu's cloud read
 // appended. wx's GTK backend cannot report the stock string, so it comes from a throwaway settings object.
-static wxString linux_user_agent()
+wxString WebView::UserAgent()
 {
     static const wxString stock = [] {
         WebKitSettings *settings = webkit_settings_new();
@@ -347,6 +347,13 @@ static wxString linux_user_agent()
     return wxString::Format("%s BBL-Slicer/v%s (%s) BBL-Language/%s", stock, Slic3r::GUI::wxGetApp().get_bbl_client_version(),
                             Slic3r::GUI::wxGetApp().dark_mode() ? "dark" : "light",
                             Slic3r::GUI::wxGetApp().current_language_code().BeforeFirst('_'));
+}
+#else
+wxString WebView::UserAgent()
+{
+    return wxString::Format("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) BBL-Slicer/v%s (%s) BBL-Language/%s",
+                            Slic3r::GUI::wxGetApp().get_bbl_client_version(), Slic3r::GUI::wxGetApp().dark_mode() ? "dark" : "light",
+                            Slic3r::GUI::wxGetApp().current_language_code().BeforeFirst('_').mb_str());
 }
 #endif
 
@@ -403,7 +410,7 @@ wxWebView* WebView::CreateWebView(wxWindow * parent, wxString const & url)
         }
         webView->Create(parent, wxID_ANY, url2, wxDefaultPosition, wxDefaultSize, wxBORDER_NONE);
 #ifdef __linux__
-        webView->SetUserAgent(linux_user_agent());
+        webView->SetUserAgent(WebView::UserAgent());
 #else
         webView->SetUserAgent(wxString::Format("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) BBL-Slicer/v%s (%s) BBL-Language/%s",
                                                Slic3r::GUI::wxGetApp().get_bbl_client_version(), Slic3r::GUI::wxGetApp().dark_mode() ? "dark" : "light", language_code.mb_str()));
@@ -625,7 +632,7 @@ void WebView::RecreateAll()
     language_code          = language_code.ToStdString();
     for (auto webView : g_webviews) {
 #ifdef __linux__
-        webView->SetUserAgent(linux_user_agent());
+        webView->SetUserAgent(WebView::UserAgent());
 #else
         webView->SetUserAgent(wxString::Format("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) BBL-Slicer/v%s (%s) BBL-Language/%s",
                                                Slic3r::GUI::wxGetApp().get_bbl_client_version(), dark ? "dark" : "light", language_code.mb_str()));

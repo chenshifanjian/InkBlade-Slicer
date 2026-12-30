@@ -21,6 +21,11 @@ class WebView
 {
 public:
     static wxWebView *CreateWebView(wxWindow *parent, wxString const &url);
+
+    // The User-Agent every embedded Bambu/Orca page is shown. Bambu's page scripts gate their
+    // host bridge on a "BBL-Slicer"/"BBL-App" tag being present, so views that create their own
+    // wxWebView (rather than going through CreateWebView) must apply this too.
+    static wxString UserAgent();
 #if wxUSE_WEBVIEW_EDGE
     static bool CheckWebViewRuntime();
     static bool DownloadAndInstallWebViewRuntime();

@@ -28,6 +28,7 @@
 #include <wx/log.h>
 #include "libslic3r/Config.hpp"
 #include "slic3r/Utils/NetworkAgent.hpp"
+#include "slic3r/Utils/BBLPrinterAgent.hpp"
 #include "Plater.hpp"
 #include <wx/filefn.h>
 #include <wx/filename.h>
@@ -877,6 +878,11 @@ void WebViewPanel::OnClose(wxCloseEvent& evt)
 void WebViewPanel::OnFreshLoginStatus(wxTimerEvent &event)
 {
     if (WebViewPanel::if_built() == this) {
+        if (auto* pane = MakerPane::find(this); pane && !pane->accountCurrent()) {
+            MakerPane::close(this);
+            apply_cloud_layout(false);
+            RunScript("GotoMenu('recent')");
+        }
         auto* app_config = Slic3r::GUI::wxGetApp().app_config;
         if (app_config && app_config->get_stealth_mode()) return;
         Slic3r::GUI::wxGetApp().get_login_info(ORCA_CLOUD_PROVIDER);
@@ -1150,6 +1156,11 @@ void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
     BOOST_LOG_TRIVIAL(trace) << __FUNCTION__ << ": " << evt.GetString().ToUTF8().data();
     if (m_browser->GetCurrentURL().BeforeFirst('?').BeforeFirst('#') == m_home_url.BeforeFirst('?')) {
         const auto msg = json::parse(evt.GetString().ToStdString(wxConvUTF8), nullptr, false);
+        if (msg.is_object() && msg.contains("command") && msg["command"] == "homepage_bambu_logout" && MakerPane::find(this)) {
+            MakerPane::close(this);
+            apply_cloud_layout(false);
+            RunScript("GotoMenu('recent')");
+        }
         if (msg.is_object() && msg.contains("command") && msg["command"] == "homepage_open_makerworld") {
             auto* cfg = wxGetApp().app_config;
             if (!cfg || cfg->get_stealth_mode() || !cfg->has_cloud_provider(BBL_CLOUD_PROVIDER)) {
@@ -1166,11 +1177,52 @@ void WebViewPanel::OnScriptMessage(wxWebViewEvent& evt)
             if (m_snap) m_snap->Hide();
             if (m_flash) m_flash->Hide();
 #endif
+            auto* agent = wxGetApp().getAgent();
+            const auto account = agent ? agent->get_user_id(BBL_CLOUD_PROVIDER) : std::string();
+            if (account.empty()) {
+                wxMessageBox(wxString::FromUTF8("拓竹账号信息尚未就绪，请稍后重试"), "MakerWorld", wxOK, this);
+                return;
+            }
+            const auto country = cfg->get_country_code();
+            auto stillCurrent = [account, country] {
+                auto* config = wxGetApp().app_config;
+                auto* current = wxGetApp().getAgent();
+                return config && !config->get_stealth_mode() && config->has_cloud_provider(BBL_CLOUD_PROVIDER) &&
+                       config->get_country_code() == country && current && current->is_user_login(BBL_CLOUD_PROVIDER) &&
+                       Maker::same_owner(account, current->get_user_id(BBL_CLOUD_PROVIDER));
+            };
             auto* pane = MakerPane::find(this);
+            if (pane && !pane->accountCurrent()) {
+                MakerPane::close(this);
+                pane = nullptr;
+            }
             if (!pane) {
-                pane = new MakerPane(this, cfg->get_country_code() == "CN", [](std::string path) {
-                    if (wxGetApp().is_user_login(BBL_CLOUD_PROVIDER)) wxGetApp().request_open_project(path);
-                });
+                pane = new MakerPane(this, country == "CN", [stillCurrent](std::string path, bool selectedProfile) {
+                    if (!stillCurrent()) return;
+                    auto& app = wxGetApp();
+                    if (!selectedProfile) {
+                        app.request_open_project(path);
+                        return;
+                    }
+                    auto* plater = app.plater();
+                    if (!plater || !app.mainframe || app.mainframe->IsBeingDeleted()) return;
+                    if (plater->is_background_process_slicing() || plater->is_loading_project() || !app.can_load_project()) {
+                        wxMessageBox(wxString::FromUTF8("3MF 已下载。请等切片或工程加载结束后，从 MakerWorld 文件夹打开。"),
+                                     "MakerWorld", wxOK | wxICON_INFORMATION, app.mainframe);
+                        return;
+                    }
+                    // Match OpenProject: keep the normal save/preset checks, bypass only
+                    // the generic drag-and-drop choice. load_project selects Prepare.
+                    plater->load_project(wxString::FromUTF8(path), "<loadall>");
+                }, stillCurrent, [stillCurrent] {
+                    // request_bind_ticket on NetworkAgent would use the *selected printer*.
+                    // BBLPrinterAgent is a stateless wrapper around the existing Bambu plug-in.
+                    if (!stillCurrent()) return std::string();
+                    BBLPrinterAgent bambu;
+                    std::string ticket;
+                    if (bambu.request_bind_ticket(&ticket) != 0 || !stillCurrent()) return std::string();
+                    return ticket;
+                }, data_dir(), account);
                 m_content_sizer->Add(pane, 1, wxEXPAND);
             }
             pane->Show();
